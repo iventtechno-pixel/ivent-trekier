@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iVent — статус замовлень</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.35 system-ui,Segoe UI,Arial,sans-serif;color:#1d2430;background:#f3f5f8}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:1px solid #b9c2cf;background:#fff;border-radius:6px;padding:6px 12px}
+button.pri{background:#1f4e79;border-color:#1f4e79;color:#fff}
+button.del{color:#b3261e;border-color:#e4b4b0}
+input,select,textarea{border:1px solid #b9c2cf;border-radius:6px;padding:6px 8px;background:#fff}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#1f4e79;color:#fff;position:sticky;top:0;z-index:5}
+header b{font-size:16px;margin-right:8px}
+header .tab{background:transparent;color:#cfe0f1;border:0;border-bottom:3px solid transparent;border-radius:0}
+header .tab.on{color:#fff;border-bottom-color:#fff}
+header .sp{flex:1}
+header select,header input{padding:4px 6px}
+.demo{background:#fff3c4;color:#5c4a00;padding:6px 12px}
+main{padding:10px}
+.wrap{overflow:auto;background:#fff;border:1px solid #d5dbe4;border-radius:8px;max-height:calc(100vh - 120px)}
+table.t{border-collapse:separate;border-spacing:0;width:100%}
+.t th,.t td{border-bottom:1px solid #e3e7ed;border-right:1px solid #eef1f5;padding:7px 8px;white-space:nowrap;text-align:center}
+.t th{background:#eef2f7;position:sticky;top:0;z-index:2;font-weight:600;font-size:13px}
+.t td.l,.t th.l{text-align:left}
+.t td:first-child,.t th:first-child{position:sticky;left:0;background:inherit;z-index:1}
+.t th:first-child{z-index:3}
+.t tr{background:#fff}
+.t tr.late td:first-child{box-shadow:inset 4px 0 #d93025}
+.t tr.soon td:first-child{box-shadow:inset 4px 0 #f2a600}
+.t td.no{cursor:pointer;color:#1f4e79;font-weight:600;text-decoration:underline dotted}
+.t td.what{white-space:normal;min-width:180px;max-width:320px;text-align:left}
+.t td.what small{color:#5d6878}
+.t td.na{background:repeating-linear-gradient(45deg,#f1f2f4,#f1f2f4 5px,#e6e8eb 5px,#e6e8eb 10px);color:#9aa3ae}
+.t td.st{min-width:70px;font-weight:600}
+.t td.ed{cursor:pointer}
+.t td.ed:hover{outline:2px solid #1f4e79;outline-offset:-2px}
+.t td.full{background:#d4f0de;color:#176a3a}
+.t td.part{color:#6b4e00}
+.t td.zero{color:#9aa3ae}
+.t td.m0{background:#fde2e0;color:#9b1c14}.t td.m1{background:#fff1c7;color:#6b4e00}.t td.m2{background:#d4f0de;color:#176a3a}
+.t .late-d{color:#d93025;font-weight:600}
+.bar{height:6px;background:#e3e7ed;border-radius:3px;margin-top:3px;overflow:hidden}.bar i{display:block;height:100%;background:#2e9e5b}
+.empty{padding:30px;text-align:center;color:#5d6878}
+dialog{border:0;border-radius:10px;padding:0;max-width:min(720px,96vw);width:100%;box-shadow:0 10px 40px #0004}
+dialog form{padding:16px}
+dialog h3{margin:0 0 12px}
+dialog menu{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:0;margin:16px 0 0}
+dialog menu .left{margin-right:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.grid label,.fld{display:flex;flex-direction:column;gap:3px;font-size:13px;color:#4a5566}
+.rows{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row input[type=number]{width:90px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{display:flex;align-items:center;gap:4px;border:1px solid #b9c2cf;border-radius:16px;padding:3px 10px;background:#fff}
+.chip.off{background:#f1f2f4;color:#9aa3ae;text-decoration:line-through}
+.log{font-size:12px;color:#5d6878;max-height:160px;overflow:auto;border-top:1px solid #e3e7ed;margin-top:12px;padding-top:6px}
+.big button{min-width:90px;padding:12px}
+fieldset{border:1px solid #d5dbe4;border-radius:8px;margin:0 0 12px;background:#fff}
+legend{font-weight:600}
+#login{max-width:340px;margin:12vh auto;background:#fff;padding:24px;border-radius:10px;box-shadow:0 4px 20px #0002;display:flex;flex-direction:column;gap:10px}
+.err{color:#b3261e;min-height:1.2em}
+@media(max-width:600px){header b{width:100%}main{padding:4px}.wrap{max-height:none}}
+</style></head>
+<body>
+<form id="login" hidden><b>iVent — статус замовлень</b>
+  <input name="e" type="email" placeholder="Email" autocomplete="username" required>
+  <input name="p" type="password" placeholder="Пароль" autocomplete="current-password" required>
+  <button class="pri">Увійти</button><div class="err"></div></form>
+<div id="app" hidden><header id="hdr"></header><div id="demo" class="demo" hidden></div><main id="main"></main></div>
+<input type="file" id="impf" accept=".xlsx,.xls" hidden>
+<dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
+<script>
+// ← сюди Project URL і anon public key з Supabase (Project Settings → API). Порожньо — демо-режим, дані лише в цьому браузері.
+const CFG={url:'https://teaqsilzhloayiazjmlk.supabase.co',key:'sb_publishable_JlsuF1wZHGftPmFPuYQlzA_noVmozqd'};
+if(new URLSearchParams(location.search).has('demo')) CFG.url='';  // ?demo — спробувати без бази
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const addD=(s,n)=>{const d=new Date(s);d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const fmtD=s=>s?`${s.slice(8,10)}.${s.slice(5,7)}.${s.slice(2,4)}`:'';
+const fmtT=s=>{const d=new Date(s);return d.toLocaleDateString('uk-UA')+' '+d.toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})};
+const MAT=['Немає','Частково','Є'], DONE='Готово';
+const stg=(a,off=[])=>a.map(n=>({n,on:off.includes(n)?0:1}));
+// норми металу на 1 шт: {товщина мм: м²} — з розкладок корпусів і креслень KN (див. CLAUDE.md)
+const DEF={types:[
+  {k:'duct',n:'Повітроводи',mode:'mark',comp:0,stages:stg(['Рубка','Розкрій','Збірка',DONE]),vars:[],opts:[]},
+  {k:'body',n:'Корпуси',mode:'qty',comp:1,stages:stg(['Порізка','Гинка','Фарбування','Збірка',DONE]),
+   vars:[{n:'Корпус 4 комірки',norm:{'1.5':0.67}},{n:'Корпус 8 комірок',norm:{'1.5':0.45,'2':0.77}},{n:'Корпус 16 комірок',norm:{'1.5':0.77,'2':0.94}},
+         {n:'Корпус 8 комірок з платою',norm:{'1.5':0.45,'2':0.77}},{n:'Корпус 16 комірок з платою',norm:{'1.5':0.77,'2':0.94}}],
+   opts:['Білий','Графіт']},
+  {k:'brk',n:'Кронштейни',mode:'qty',comp:0,stages:stg(['Порізка','Гинка','Фарбування','Зварка',DONE]),
+   vars:[{n:'Кронштейн L',norm:{'1.2':0.107}},{n:'Кронштейн XL',norm:{'1.2':0.118}},{n:'Кронштейн XXL',norm:{'1.2':0.160}}],
+   opts:['Оцинковка сіра','Оцинковка графіт','Нержавійка']},
+  {k:'other',n:'Інше',mode:'mark',comp:1,stages:stg(['Порізка','Гинка','Фарбування','Зварка','Збірка',DONE],['Фарбування','Зварка']),vars:[],opts:[]},
+]};
+
+// ---------- дані: Supabase або демо в localStorage (той самий набір функцій) ----------
+function supaDB(){
+  const sb=supabase.createClient(CFG.url,CFG.key);
+  const ok=({data,error})=>{ if(error) throw new Error(error.message); return data; };
+  return {
+    async me(){ const {data:{session}}=await sb.auth.getSession(); if(!session) return null;
+      return ok(await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle())||{id:session.user.id,name:session.user.email,role:'stage',stage:''}; },
+    async signIn(e,p){ ok(await sb.auth.signInWithPassword({email:e,password:p})); },
+    async signOut(){ await sb.auth.signOut(); },
+    async load(){ const [o,s,p]=await Promise.all([sb.from('orders').select('*').is('shipped',null),sb.from('settings').select('v').eq('k','main').maybeSingle(),sb.from('profiles').select('*').order('name')]);
+      return {orders:ok(o),settings:ok(s)?.v||null,profiles:ok(p)}; },
+    async nos(pre){ return ok(await sb.from('orders').select('no').like('no',pre+'-%')).map(r=>r.no); },
+    async archive(){ return ok(await sb.from('orders').select('*').not('shipped','is',null).order('shipped',{ascending:false}).limit(300)); },
+    async add(o){ return ok(await sb.from('orders').insert(o).select().single()); },
+    async save(id,o){ ok(await sb.from('orders').update({...o,updated_at:new Date().toISOString()}).eq('id',id)); },
+    async del(id){ ok(await sb.from('orders').delete().eq('id',id)); },
+    async patch(id,path,v){ ok(await sb.rpc('opatch',{oid:id,path:path.map(String),v})); },
+    async saveSettings(v){ ok(await sb.from('settings').upsert({k:'main',v})); },
+    async saveProfile(p){ ok(await sb.from('profiles').update({name:p.name,role:p.role,stage:p.stage}).eq('id',p.id)); },
+    async log(id){ return ok(await sb.from('log').select('*').eq('order_id',id).order('at',{ascending:false}).limit(40)); },
+    async addLog(id,what){ ok(await sb.from('log').insert({order_id:id,what,who:ME.id})); },
+    onChange(cb){ sb.channel('all').on('postgres_changes',{event:'*',schema:'public'},cb).subscribe(); },
+  };
+}
+function localDB(){
+  const K='trk_demo', rd=()=>JSON.parse(localStorage[K]||'{"orders":[],"settings":null,"log":[],"n":0}'), wr=s=>{localStorage[K]=JSON.stringify(s)};
+  let me=JSON.parse(localStorage.trk_demo_me||'{"id":"demo","name":"Демо","role":"office","stage":""}');
+  const lg=(s,id,what,v)=>s.log.push({order_id:id,at:new Date().toISOString(),who:me.id,what,v});
+  return {
+    demo:true,
+    async me(){ return me; }, async signIn(){}, async signOut(){},
+    async load(){ const s=rd(); return {orders:s.orders.filter(o=>!o.shipped),settings:s.settings,profiles:[me]}; },
+    async nos(pre){ return rd().orders.map(o=>o.no).filter(n=>n.startsWith(pre+'-')); },
+    async archive(){ return rd().orders.filter(o=>o.shipped).sort((a,b)=>b.shipped.localeCompare(a.shipped)); },
+    async add(o){ const s=rd(); o={...o,id:++s.n,created_at:new Date().toISOString()}; s.orders.push(o); wr(s); return o; },
+    async save(id,o){ const s=rd(); Object.assign(s.orders.find(x=>x.id===id),o); wr(s); },
+    async del(id){ const s=rd(); s.orders=s.orders.filter(x=>x.id!==id); wr(s); },
+    async patch(id,path,v){ const s=rd(); let t=s.orders.find(x=>x.id===id).d; for(const k of path.slice(0,-1)) t=t[k]; t[path.at(-1)]=v; lg(s,id,path.join(' / '),v); wr(s); },
+    async saveSettings(v){ const s=rd(); s.settings=v; wr(s); },
+    async saveProfile(p){ me={...me,...p}; localStorage.trk_demo_me=JSON.stringify(me); },
+    async log(id){ return rd().log.filter(l=>l.order_id===id).reverse().slice(0,40); },
+    async addLog(id,what){ const s=rd(); lg(s,id,what); wr(s); },
+    onChange(cb){ addEventListener('storage',cb); },
+  };
+}
+const DB=CFG.url?supaDB():localDB();
+
+// ---------- стан ----------
+let ME=null, SET=null, ORD=[], ARCH=[], PROF=[], VIEW='work', KF='', Q='', MINE=true;
+const isOff=()=>ME.role==='office';
+const hasComp=o=>{ const t=typeOf(o.kind); return t.comp??!['duct','brk'].includes(t.k); };  // повітроводи й кронштейни — лише метал
+const typeOf=k=>SET.types.find(t=>t.k===k)||{n:k,stages:[],vars:[],opts:[]};
+const act=o=>o.d.stages.filter(s=>s.on).map(s=>s.n);
+const qSum=o=>o.d.items.reduce((a,i)=>a+(+i.q||0),0);
+const dSum=(o,n)=>o.d.items.reduce((a,i)=>a+Math.min(+i.done?.[n]||0,+i.q||0),0);
+function stVal(o,n){ if(o.d.mode==='qty'){ const q=qSum(o); return q?dSum(o,n)/q:0; } return (o.d.marks[n]?.p||0)/100; }
+function prog(o){ const a=act(o); return a.length?a.reduce((s,n)=>s+stVal(o,n),0)/a.length:0; }
+const isDone=o=>act(o).every(n=>stVal(o,n)>=1);
+// усі етапи в одному порядку: зливаємо послідовності типів і замовлень, «Готово» — в кінці
+function cols(list){
+  const out=[];
+  for(const L of [...SET.types.map(t=>t.stages.map(s=>s.n)),...list.map(o=>o.d.stages.map(s=>s.n))]){
+    let pos=-1; for(const n of L){ const i=out.indexOf(n); if(i>=0) pos=i; else out.splice(++pos,0,n); }
+  }
+  const i=out.indexOf(DONE); if(i>=0){ out.splice(i,1); out.push(DONE); }
+  return out;
+}
+const usedCols=list=>cols(list).filter(n=>list.some(o=>act(o).includes(n)));  // без етапів, не потрібних жодному з показаних замовлень
+
+const allStages=()=>cols(ORD);
+
+// ---------- запуск ----------
+async function boot(){
+  try{ ME=await DB.me(); }catch(e){ ME=null; }
+  if(!ME){ $('#login').hidden=false; $('#app').hidden=true; return; }
+  $('#login').hidden=true; $('#app').hidden=false;
+  await reload();
+  if(!boot.sub){ boot.sub=1; DB.onChange(()=>{ clearTimeout(boot.t); boot.t=setTimeout(reload,300); }); }
+}
+$('#login').onsubmit=async e=>{ e.preventDefault(); const f=e.target; f.querySelector('.err').textContent='';
+  try{ await DB.signIn(f.e.value.trim(),f.p.value); await boot(); }catch(x){ f.querySelector('.err').textContent='Не вдалося увійти: '+x.message; } };
+async function reload(){
+  try{
+    const r=await DB.load(); ORD=r.orders; SET=r.settings||structuredClone(DEF); PROF=r.profiles;
+    ME=PROF.find(p=>p.id===ME.id)||ME;
+    if(VIEW==='arch') ARCH=await DB.archive();
+    render();
+  }catch(e){ $('#main').innerHTML=`<div class="empty err">Помилка завантаження: ${esc(e.message)}</div>`; }
+}
+const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); } await reload(); };
+
+// ---------- шапка ----------
+function render(){
+  const tabs=[['work','В роботі'],['arch','Архів'],...(isOff()?[['set','Налаштування']]:[])];
+  $('#hdr').innerHTML=`<b>iVent · Статус замовлень</b>
+    ${tabs.map(([k,n])=>`<button class="tab${VIEW===k?' on':''}" data-view="${k}">${n}</button>`).join('')}
+    <span class="sp"></span>
+    ${VIEW!=='set'?`<input id="q" placeholder="Пошук: №, замовник" value="${esc(Q)}" size="16">
+      <select id="kf"><option value="">Усі типи</option>${SET.types.map(t=>`<option value="${t.k}"${KF===t.k?' selected':''}>${esc(t.n)}</option>`).join('')}</select>`:''}
+    ${!isOff()&&ME.stage&&VIEW==='work'?`<label><input type="checkbox" id="mine"${MINE?' checked':''}> лише «${esc(ME.stage)}»</label>`:''}
+    ${VIEW!=='set'?'<button id="exp" title="Список показаних зараз замовлень зі статусами">Список в Excel ↓</button>':''}
+    ${isOff()&&VIEW==='work'?'<button id="imp">Імпорт Excel</button><button class="pri" id="new">+ Замовлення</button>':''}
+    <span>${esc(ME.name)}${ME.role==='office'?' (офіс)':ME.stage?' · '+esc(ME.stage):''}</span>
+    ${DB.demo?'':'<button id="out">Вийти</button>'}`;
+  const dm=$('#demo'); dm.hidden=!DB.demo;
+  if(DB.demo) dm.innerHTML=`Демо-режим: дані лише в цьому браузері. Перевірити як:
+    <select id="demoRole"><option value="">Офіс</option>${allStages().map(n=>`<option${ME.role!=='office'&&ME.stage===n?' selected':''}>${esc(n)}</option>`).join('')}</select>`;
+  ({work:renderWork,arch:renderArch,set:renderSet})[VIEW]();
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-view]'); if(b){ VIEW=b.dataset.view; if(VIEW==='arch') ARCH=await DB.archive(); render(); return; }
+  if(e.target.id==='new') return orderDlg(null);
+  if(e.target.id==='imp') return $('#impf').click();
+  if(e.target.id==='exp') return run(()=>exportXlsx(shown(),VIEW==='arch'?'Архів':'В роботі'))();
+  if(e.target.id==='out'){ await DB.signOut(); location.reload(); }
+});
+document.addEventListener('input',e=>{ if(e.target.id==='q'){ Q=e.target.value; ({work:renderWork,arch:renderArch})[VIEW]?.(); } });
+document.addEventListener('change',async e=>{
+  const id=e.target.id;
+  if(id==='kf'){ KF=e.target.value; render(); }
+  if(id==='mine'){ MINE=e.target.checked; render(); }
+  if(id==='demoRole'){ const v=e.target.value; await DB.saveProfile(v?{role:'stage',stage:v,name:'Дільниця «'+v+'»'}:{role:'office',stage:'',name:'Демо'}); ME=await DB.me(); render(); }
+});
+
+// ---------- головна таблиця ----------
+function filt(list){
+  const q=Q.trim().toLowerCase();
+  return list.filter(o=>(!KF||o.kind===KF)&&(!q||(o.no+' '+o.cust+' '+o.title).toLowerCase().includes(q)));
+}
+function what(o){
+  const t=typeOf(o.kind), it=o.d.mode==='qty'?o.d.items.map(i=>`${esc(i.n)}${i.o?' '+esc(i.o):''} × ${+i.q||0}`).join('<br>'):'';
+  const ls=o.d.list?.length?`${o.d.list.length} поз.${o.d.area?' · '+o.d.area+' м²':''}`:'';
+  return `<b>${esc(t.n)}</b>${o.title?' · '+esc(o.title):''}${it?'<br><small>'+it+'</small>':''}${ls?'<br><small>'+ls+'</small>':''}${o.d.note?'<br><small>'+esc(o.d.note)+'</small>':''}`;
+}
+function cell(o,n,arch){
+  const s=o.d.stages.find(x=>x.n===n);
+  if(!s||!s.on) return `<td class="na" title="Етап не потрібен">—</td>`;
+  const v=stVal(o,n), ed=!arch&&(isOff()||ME.stage===n)?' ed':'', cls=v>=1?'full':v>0?'part':'zero';
+  let txt, tip='';
+  if(o.d.mode==='qty'){ txt=`${dSum(o,n)}/${qSum(o)}`; }
+  else{ const m=o.d.marks[n]; txt=v>=1?'✓':v>0?Math.round(v*100)+'%':'·'; if(m) tip=`${m.by}, ${fmtT(m.at)}`; }
+  return `<td class="st ${cls}${ed}" data-o="${o.id}" data-s="${esc(n)}" title="${esc(tip)}">${txt}${v>0&&v<1?`<div class="bar"><i style="width:${v*100}%"></i></div>`:''}</td>`;
+}
+function table(list,arch){
+  const C=usedCols(list), t=today(), soon=addD(t,2);
+  list=[...list].sort((a,b)=>arch?0:(a.ship||'9999').localeCompare(b.ship||'9999')||String(a.no).localeCompare(String(b.no)));
+  if(!list.length) return `<div class="empty">${arch?'Архів порожній':'Немає замовлень'}</div>`;
+  return `<div class="wrap"><table class="t"><thead><tr><th class="l">№</th><th class="l">Замовник</th><th class="l">Виріб</th><th>Запуск</th><th>Відвантаження</th><th>Метал</th><th>Комплект.</th>
+    ${C.map(n=>`<th>${esc(n)}</th>`).join('')}<th>Прогрес</th>${arch?'<th>Відвантажено</th>':isOff()?'<th></th>':''}</tr></thead><tbody>
+    ${list.map(o=>{
+      const late=!arch&&o.ship&&o.ship<t&&!isDone(o), sn=!arch&&!late&&o.ship&&o.ship<=soon&&!isDone(o), p=Math.round(prog(o)*100);
+      const mc=k=>`<td class="m${o.d[k]||0}${arch?'':' ed mt'}" data-o="${o.id}" data-m="${k}">${MAT[o.d[k]||0]}</td>`;
+      return `<tr class="${late?'late':sn?'soon':''}"><td class="l no" data-open="${o.id}">${esc(o.no)||'б/н'}</td><td class="l">${esc(o.cust)}</td><td class="what">${what(o)}</td>
+        <td>${fmtD(o.start)}</td><td class="${late?'late-d':''}">${fmtD(o.ship)}</td>${mc('mat')}${hasComp(o)?mc('comp'):'<td class="na" title="Комплектуючих немає">—</td>'}
+        ${C.map(n=>cell(o,n,arch)).join('')}<td>${p}%<div class="bar"><i style="width:${p}%"></i></div></td>
+        ${arch?`<td>${fmtD(o.shipped)}${isOff()?` <button data-unship="${o.id}">Повернути</button>`:''}</td>`:isOff()?`<td><button data-ship="${o.id}"${isDone(o)?' class="pri"':''}>Відвантажено</button></td>`:''}</tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+function shown(){
+  if(VIEW==='arch') return filt(ARCH);
+  let L=filt(ORD);
+  if(!isOff()&&ME.stage&&MINE) L=L.filter(o=>act(o).includes(ME.stage)&&stVal(o,ME.stage)<1);
+  return L;
+}
+function renderWork(){ $('#main').innerHTML=table(shown(),false); }
+function renderArch(){ $('#main').innerHTML=table(shown(),true); }
+$('#main').addEventListener('click',e=>{
+  const td=e.target.closest('td'), byId=id=>[...ORD,...ARCH].find(o=>o.id==id);
+  const sh=e.target.closest('[data-ship]'), un=e.target.closest('[data-unship]');
+  if(sh){ const o=byId(sh.dataset.ship); if(confirm(`Замовлення ${o.no||''} ${o.cust} відвантажено? Воно перейде в архів.`+(isDone(o)?'':'\nУвага: не всі етапи завершені.')))
+    run(async()=>{ await DB.save(o.id,{shipped:today()}); await DB.addLog(o.id,'відвантажено'); })(); return; }
+  if(un){ const o=byId(un.dataset.unship); run(async()=>{ await DB.save(o.id,{shipped:null}); await DB.addLog(o.id,'повернуто з архіву'); ARCH=await DB.archive(); })(); return; }
+  if(!td) return;
+  if(td.dataset.open) return isOff()&&VIEW==='work'?orderDlg(byId(td.dataset.open)):infoDlg(byId(td.dataset.open));
+  if(!td.classList.contains('ed')) return;
+  const o=byId(td.dataset.o);
+  if(td.dataset.m) return matDlg(o,td.dataset.m);
+  if(td.dataset.s) return o.d.mode==='qty'?qtyDlg(o,td.dataset.s):markDlg(o,td.dataset.s);
+});
+
+// ---------- діалоги ----------
+// fn(form, returnValue) викликається, якщо закрили не «Скасувати»
+function dlg(html,fn,btns='<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">Зберегти</button>'){
+  const d=$('#dlg'), f=$('#dlgf'); f.innerHTML=html+`<menu>${btns}</menu>`; d.returnValue='';
+  d.onclose=()=>{ const rv=d.returnValue; if(rv&&rv!=='x'&&fn) run(()=>fn(f,rv))(); };
+  d.showModal(); return f;
+}
+const listHtml=o=>o.d.list?.length?`<details><summary>Позиції (${o.d.list.length})</summary><table class="t"><tr><th>№</th><th class="l">Найменування</th><th>Розмір</th><th>К-сть</th><th>Площа, м²</th></tr>
+  ${o.d.list.map((r,i)=>`<tr><td>${i+1}</td><td class="l">${esc(r.n)}</td><td>${esc(r.s)}</td><td>${esc(r.q)}</td><td>${r.S||''}</td></tr>`).join('')}</table></details>`:'';
+const head=(o,l)=>`<h3>${esc(o.no)||'б/н'} · ${esc(o.cust)}</h3><div>${what(o)}</div>${l?listHtml(o):''}`;
+function markDlg(o,n){
+  const cur=o.d.marks[n]?.p||0;
+  dlg(head(o)+`<p>Етап <b>${esc(n)}</b>: зараз ${cur}%</p>`,
+    (f,rv)=>DB.patch(o.id,['marks',n],{p:+rv,by:ME.name,at:new Date().toISOString()}),
+    `<span class="big" style="display:flex;gap:8px;flex-wrap:wrap">${[0,25,50,75].map(p=>`<button value="${p}"${p===cur?' class="pri"':''}>${p}%</button>`).join('')}
+     <button value="100" class="pri">✓ Завершено</button></span><button value="x">Скасувати</button>`);
+}
+function qtyDlg(o,n){
+  const a=act(o), prev=a[a.indexOf(n)-1];
+  const lim=i=>prev?Math.min(+i.done?.[prev]||0,+i.q||0):+i.q||0;
+  dlg(head(o)+`<p>Етап <b>${esc(n)}</b>: скільки штук уже пройшли цей етап${prev?` (не більше, ніж пройшли «${esc(prev)}»)`:''}</p>
+    <div class="rows">${o.d.items.map((i,k)=>`<div class="row"><span style="flex:1">${esc(i.n)} ${esc(i.o)} — ${+i.q||0} шт</span>
+      <input type="number" name="q${k}" min="0" max="${lim(i)}" value="${Math.min(+i.done?.[n]||0,lim(i))}">
+      <button type="button" onclick="this.previousElementSibling.value=${lim(i)}">усі ${lim(i)}</button></div>`).join('')}</div>`,
+    async f=>{ for(const [k,i] of o.d.items.entries()){ const v=Math.max(0,Math.min(+f['q'+k].value||0,lim(i))); if(v!==(+i.done?.[n]||0)) await DB.patch(o.id,['items',k,'done',n],v); } });
+}
+function matDlg(o,k){
+  dlg(head(o)+`<p>${k==='mat'?'Метал':'Комплектуючі'}:</p>`,(f,rv)=>DB.patch(o.id,[k],+rv),
+    `<span class="big" style="display:flex;gap:8px">${MAT.map((m,i)=>`<button value="${i}"${(o.d[k]||0)===i?' class="pri"':''}>${m}</button>`).join('')}</span><button value="x">Скасувати</button>`);
+}
+async function logHtml(id){
+  const L=await DB.log(id), nm=w=>PROF.find(p=>p.id===w)?.name||'';
+  return `<div class="log"><b>Журнал</b>${L.map(l=>`<div>${fmtT(l.at)} · ${esc(nm(l.who))} · ${esc(l.what)}${l.v!=null&&typeof l.v!=='object'?' = '+esc(l.v):l.v?.p!=null?' = '+l.v.p+'%':''}</div>`).join('')||'<div>порожньо</div>'}</div>`;
+}
+async function infoDlg(o){
+  const f=dlg(head(o,1)+`<p>Запуск: ${fmtD(o.start)||'—'} · Відвантаження: ${fmtD(o.ship)||'—'}${o.shipped?' · відвантажено '+fmtD(o.shipped):''}</p>`+await logHtml(o.id),null,'<button type="button" data-xl title="Позиції з колонками Ціна і Сума — для КП">Excel (КП) ↓</button><button value="x">Закрити</button>');
+  f.querySelector('[data-xl]').onclick=()=>orderXlsx(o);
+}
+
+// нове / редагування замовлення (офіс)
+// № замовлення РРММДД-N, як у КП: N — наступний після найбільшого за сьогодні (з архівом)
+async function nextNo(){ const pre=today().slice(2).replace(/-/g,''); return pre+'-'+(Math.max(0,...(await DB.nos(pre)).map(n=>+n.split('-')[1]||0))+1); }
+const fromType=k=>{ const t=typeOf(k); return {mode:t.mode,stages:structuredClone(t.stages),items:[],marks:{},mat:0,comp:0,note:''}; };
+async function orderDlg(o){
+  const w=o?structuredClone(o):{kind:SET.types[0].k,no:await nextNo(),cust:'',title:'',start:today(),ship:'',d:null};
+  if(!w.d) w.d=fromType(w.kind);
+  const f=dlg(`<h3>${o?'Замовлення '+esc(o.no):'Нове замовлення'}</h3><div id="of"></div>${o?listHtml(o):''}${o?await logHtml(o.id):''}`, async(f,rv)=>{
+    sync();
+    if(rv==='del'){ if(!confirm('Видалити замовлення назавжди?')) return; return DB.del(o.id); }
+    if(w.d.mode==='qty') w.d.items=w.d.items.filter(i=>i.n&&+i.q>0);
+    const rec={kind:w.kind,no:w.no.trim(),cust:w.cust.trim(),title:w.title.trim(),start:w.start||null,ship:w.ship||null,d:w.d};
+    if(o){ await DB.save(o.id,rec); await DB.addLog(o.id,'змінено замовлення'); }
+    else{ const n=await DB.add(rec); await DB.addLog(n.id,'створено'); }
+  }, `${o?'<button value="del" class="del left" formnovalidate>Видалити</button><button type="button" data-xl title="Позиції з колонками Ціна і Сума — для КП">Excel (КП) ↓</button>':''}<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">Зберегти</button>`);
+  const box=f.querySelector('#of');
+  if(o) f.querySelector('[data-xl]').onclick=()=>orderXlsx(o);
+  function sync(){
+    for(const el of box.querySelectorAll('[data-f]')) w[el.dataset.f]=el.value;
+    w.d.note=box.querySelector('[name=note]').value;
+    w.d.mode=box.querySelector('[name=mode]').value;
+    box.querySelectorAll('[data-st]').forEach(el=>{ w.d.stages[+el.dataset.st].on=el.checked?1:0; });
+    box.querySelectorAll('[data-it]').forEach(r=>{ const i=w.d.items[+r.dataset.it]; i.n=r.querySelector('[name=n]').value.trim(); i.o=r.querySelector('[name=o]').value; i.q=+r.querySelector('[name=q]').value||0; });
+  }
+  function draw(){
+    const t=typeOf(w.kind);
+    box.innerHTML=`<div class="grid">
+      <label>Тип<select data-f="kind">${SET.types.map(x=>`<option value="${x.k}"${x.k===w.kind?' selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
+      <label>№ замовлення<input data-f="no" value="${esc(w.no)}" placeholder="РРММДД-N"></label>
+      <label>Замовник<input data-f="cust" value="${esc(w.cust)}" required></label>
+      <label>Назва / опис<input data-f="title" value="${esc(w.title)}"></label>
+      <label>Запуск в роботу<input type="date" data-f="start" value="${w.start||''}"></label>
+      <label>Відвантаження<input type="date" data-f="ship" value="${w.ship||''}"></label>
+      <label>Облік етапів<select name="mode"><option value="mark"${w.d.mode==='mark'?' selected':''}>відмітка / %</option><option value="qty"${w.d.mode==='qty'?' selected':''}>кількість штук</option></select></label>
+      <label>Примітка<input name="note" value="${esc(w.d.note)}"></label></div>
+      <div class="fld" style="margin-top:12px">Етапи (зняти галочку — етап неактивний)</div>
+      <div class="chips">${w.d.stages.map((s,k)=>`<label class="chip${s.on?'':' off'}"><input type="checkbox" data-st="${k}"${s.on?' checked':''}>${esc(s.n)}</label>`).join('')}
+        <span class="row"><input id="newSt" placeholder="новий етап" size="12" list="stl"><datalist id="stl">${allStages().map(n=>`<option>${esc(n)}</option>`).join('')}</datalist><button type="button" data-a="addSt">Додати</button></span></div>
+      ${w.d.mode==='qty'?`<div class="fld" style="margin-top:8px">Позиції</div><div class="rows">${w.d.items.map((i,k)=>`<div class="row" data-it="${k}">
+          <input name="n" value="${esc(i.n)}" list="vl" placeholder="Найменування" style="flex:1;min-width:160px">
+          <select name="o"><option value=""></option>${[...new Set([...t.opts,...(i.o?[i.o]:[])])].map(x=>`<option${x===i.o?' selected':''}>${esc(x)}</option>`).join('')}</select>
+          <input type="number" name="q" min="0" value="${i.q||''}" placeholder="шт"><button type="button" data-a="rmIt" data-k="${k}">×</button></div>`).join('')}</div>
+        <datalist id="vl">${t.vars.map(v=>`<option>${esc(v.n)}</option>`).join('')}</datalist><button type="button" data-a="addIt">+ позиція</button>`:''}`;
+  }
+  box.onchange=e=>{
+    if(e.target.dataset.f==='kind'){ sync(); const keep=w.d; w.d=fromType(w.kind); w.d.note=keep.note; w.d.marks=keep.marks; draw(); }
+    else if(e.target.name==='mode'||e.target.dataset.st){ sync(); draw(); }
+  };
+  box.onclick=e=>{
+    const a=e.target.dataset.a; if(!a) return; sync();
+    if(a==='addSt'){ const n=box.querySelector('#newSt').value.trim(); if(n&&!w.d.stages.some(s=>s.n===n)){ const i=w.d.stages.findIndex(s=>s.n===DONE); w.d.stages.splice(i<0?w.d.stages.length:i,0,{n,on:1}); } }
+    if(a==='addIt') w.d.items.push({n:'',o:'',q:0,done:{}});
+    if(a==='rmIt') w.d.items.splice(+e.target.dataset.k,1);
+    draw();
+  };
+  draw();
+}
+
+
+
+// ---------- запис .xlsx з оформленням (скопійовано з КП: makeZip, xlsxStyles, makeXlsx) ----------
+const xesc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'');
+const colName=i=>{ let s=''; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; };
+const CRC=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=CRC[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function makeZip(files){
+  const enc=new TextEncoder(), parts=[], cen=[]; let off=0;
+  for(const f of files){
+    const name=enc.encode(f.name), data=typeof f.data==='string'?enc.encode(f.data):f.data, crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true); h.setUint16(12,0x5821,true);
+    h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true); h.setUint16(26,name.length,true);
+    parts.push(new Uint8Array(h.buffer),name,data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(14,0x5821,true);
+    c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true); c.setUint16(28,name.length,true); c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer),name);
+    off+=30+name.length+data.length;
+  }
+  const csz=cen.reduce((s,a)=>s+a.length,0), e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,csz,true); e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'});
+}
+function xlsxStyles(){
+  const fonts=['<font><sz val="11"/><name val="Calibri"/></font>'], fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'],
+    bords=['<border><left/><right/><top/><bottom/><diagonal/></border>'], xfs=['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'], nfs=[];
+  const at=(L,x)=>{ let i=L.indexOf(x); if(i<0){ L.push(x); i=L.length-1; } return i; };
+  const side=n=>`<${n} style="thin"><color rgb="FFA9B3BF"/></${n}>`;
+  return { id:o=>{ if(!o) return 0;
+      const fo=at(fonts,`<font>${o.b?'<b/>':''}${o.i?'<i/>':''}<sz val="${o.sz||11}"/>${o.color?`<color rgb="FF${o.color}"/>`:''}<name val="Calibri"/></font>`);
+      const fi=o.fill?at(fills,`<fill><patternFill patternType="solid"><fgColor rgb="FF${o.fill}"/></patternFill></fill>`):0;
+      const bo=o.bd?at(bords,`<border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border>`):0, n=o.nf?164+at(nfs,o.nf):0;
+      return at(xfs,`<xf numFmtId="${n}" fontId="${fo}" fillId="${fi}" borderId="${bo}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${o.al||'general'}" vertical="${o.va||'center'}"${o.wrap===false?'':' wrapText="1"'}/></xf>`); },
+    xml:()=>'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+(nfs.length?`<numFmts count="${nfs.length}">${nfs.map((n,i)=>`<numFmt numFmtId="${164+i}" formatCode="${xesc(n)}"/>`).join('')}</numFmts>`:'')+
+      `<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${bords.length}">${bords.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` };
+}
+// sheets: [{name, hidden, cells:{'r,c':{v,f,s}}, widths, heights:{r:pt}, merges:['A1:B2'], images:[{r,c,dx,dy,w,h,png}], print:'7:$7', freeze}]
+function makeXlsx(sheets){
+  const ST=xlsxStyles(), H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NSR='http://schemas.openxmlformats.org/package/2006/relationships';
+  const RT='http://schemas.openxmlformats.org/officeDocument/2006/relationships', files=[], media=[]; let drw=0;
+  const sheetXml=sheets.map((sh,si)=>{
+    const byRow={}; for(const key in sh.cells){ const [r,c]=key.split(',').map(Number); (byRow[r]=byRow[r]||[]).push([c,sh.cells[key]]); }
+    const maxR=Math.max(-1,...Object.keys(byRow).map(Number),...Object.keys(sh.heights||{}).map(Number));
+    let rows='';
+    for(let r=0;r<=maxR;r++){ const cs=(byRow[r]||[]).sort((a,b)=>a[0]-b[0]), ht=sh.heights&&sh.heights[r];
+      if(!cs.length&&!ht) continue;
+      rows+=`<row r="${r+1}"${ht?` ht="${ht}" customHeight="1"`:''}>`+cs.map(([c,o])=>{ const ref=colName(c)+(r+1), s=o.s?` s="${ST.id(o.s)}"`:'';
+        if(o.f) return `<c r="${ref}"${s}${typeof o.v==='string'?' t="str"':''}><f>${xesc(o.f)}</f>${o.v!==''&&o.v!=null?`<v>${xesc(o.v)}</v>`:''}</c>`;
+        if(o.v===''||o.v==null) return `<c r="${ref}"${s}/>`;
+        return typeof o.v==='number'&&isFinite(o.v)?`<c r="${ref}"${s}><v>${o.v}</v></c>`:`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(o.v)}</t></is></c>`; }).join('')+'</row>'; }
+    const cols=(sh.widths||[]).length?'<cols>'+sh.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>':'';
+    let dRel='';
+    if(sh.images&&sh.images.length){ drw++; const dn=drw, E=9525, base=media.length;
+      const anchors=sh.images.map((im,i)=>{ media.push(im.png);
+        return `<xdr:oneCellAnchor><xdr:from><xdr:col>${im.c}</xdr:col><xdr:colOff>${Math.round(im.dx*E)}</xdr:colOff><xdr:row>${im.r}</xdr:row><xdr:rowOff>${Math.round(im.dy*E)}</xdr:rowOff></xdr:from><xdr:ext cx="${Math.round(im.w*E)}" cy="${Math.round(im.h*E)}"/>`+
+          `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i+2}" name="Picture ${i+1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${i+1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`+
+          `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(im.w*E)}" cy="${Math.round(im.h*E)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`; }).join('');
+      files.push({name:`xl/drawings/drawing${dn}.xml`, data:H+`<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${RT}">${anchors}</xdr:wsDr>`});
+      files.push({name:`xl/drawings/_rels/drawing${dn}.xml.rels`, data:H+`<Relationships xmlns="${NSR}">`+sh.images.map((im,i)=>`<Relationship Id="rId${i+1}" Type="${RT}/image" Target="../media/image${base+i+1}.png"/>`).join('')+'</Relationships>'});
+      files.push({name:`xl/worksheets/_rels/sheet${si+1}.xml.rels`, data:H+`<Relationships xmlns="${NSR}"><Relationship Id="rId1" Type="${RT}/drawing" Target="../drawings/drawing${dn}.xml"/></Relationships>`});
+      dRel='<drawing r:id="rId1"/>'; sh._drw=dn; }
+    const merges=(sh.merges||[]).length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'';
+    return H+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${RT}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`+
+      `<sheetViews><sheetView workbookViewId="0">${sh.freeze?`<pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze+1}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews>`+
+      cols+`<sheetData>${rows}</sheetData>${merges}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>${dRel}</worksheet>`;
+  });
+  const defNames=sheets.map((s,i)=>s.print?`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${s.name.replace(/'/g,"''")}'!${s.print}</definedName>`:'').join('');
+  files.unshift(
+    {name:'[Content_Types].xml', data:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+      sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+
+      sheets.filter(s=>s._drw).map(s=>`<Override PartName="/xl/drawings/drawing${s._drw}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')+'</Types>'},
+    {name:'_rels/.rels', data:H+`<Relationships xmlns="${NSR}"><Relationship Id="rId1" Type="${RT}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name:'xl/workbook.xml', data:H+`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${RT}"><sheets>`+
+      sheets.map((s,i)=>`<sheet name="${xesc(s.name.slice(0,31))}" sheetId="${i+1}"${s.hidden?' state="hidden"':''} r:id="rId${i+1}"/>`).join('')+`</sheets>${defNames?`<definedNames>${defNames}</definedNames>`:''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`},
+    {name:'xl/_rels/workbook.xml.rels', data:H+`<Relationships xmlns="${NSR}">`+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${RT}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+
+      `<Relationship Id="rId${sheets.length+1}" Type="${RT}/styles" Target="styles.xml"/></Relationships>`},
+    {name:'xl/styles.xml', data:H+ST.xml()},
+    ...sheetXml.map((d,i)=>({name:`xl/worksheets/sheet${i+1}.xml`, data:d})),
+    ...media.map((png,i)=>({name:`xl/media/image${i+1}.png`, data:png}))
+  );
+  return new Blob([makeZip(files)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+
+// ---------- одне замовлення → Excel як у КП: позиції, ціна, сума з формулами ----------
+function orderRows(o){
+  if(o.d.mode==='qty') return o.d.items.map(i=>({n:i.n,s:'',o:i.o,u:'шт',q:+i.q||0}));
+  if(o.d.list?.length) return o.d.list.map(r=>({n:r.n,s:r.s,o:'',u:r.u||'шт',q:numv(r.q),S:r.S||''}));
+  return [{n:typeOf(o.kind).n+(o.title?' · '+o.title:''),s:'',o:'',u:'шт',q:1}];
+}
+function orderXlsx(o){
+  const rows=orderRows(o), hasS=rows.some(r=>r.S), hasO=rows.some(r=>r.o);
+  const H=['№','Найменування','Розмір',...(hasO?['Колір / матеріал']:[]),'Од.','Кількість',...(hasS?['Площа, м²']:[]),'Ціна, грн','Сума, грн'];
+  const W=[5,34,18,...(hasO?[18]:[]),7,11,...(hasS?[11]:[]),13,15], n=H.length, L=colName, cQ=H.indexOf('Кількість'), cP=n-2, cS=n-1, HR=5;
+  const cells={}, P=(r,c,v,s,f)=>{ cells[r+','+c]={v,s,f}; };
+  const sT={bd:1,sz:12}, sC={bd:1,sz:12,al:'center'}, sN={bd:1,sz:12,al:'center',nf:'General'}, sM={bd:1,sz:12,al:'right',nf:'#,##0.00'}, H14={b:true,sz:14,wrap:false}, BOX={b:true,sz:14,bd:1,wrap:false};
+  P(0,0,`ЗАМОВЛЕННЯ № ${o.no||''}`,{b:true,sz:15,al:'center'});
+  P(2,0,'Замовник:',{...H14,al:'left'}); P(2,1,o.cust||'',{...BOX,al:'left'});
+  P(2,n-2,'Дата запуску в роботу:',{...H14,al:'right'}); P(2,n-1,fmtD(o.start),{...BOX,al:'right'});
+  P(3,n-2,'Дата відвантаження:',{...H14,al:'right'}); P(3,n-1,fmtD(o.ship),{...BOX,al:'right'});
+  H.forEach((t,c)=>P(HR,c,t,{b:true,fill:'EEF1F5',bd:1,al:'center',sz:12}));
+  rows.forEach((r,i)=>{ const R=HR+1+i, x=R+1; let c=0;
+    P(R,c++,i+1,sC); P(R,c++,r.n,sT); P(R,c++,r.s,{...sC,b:true,color:'0D47A1'}); if(hasO) P(R,c++,r.o,sC); P(R,c++,r.u,sC); P(R,c++,r.q||'',sN);
+    if(hasS) P(R,c++,r.S||'',{...sN,nf:'0.00'});
+    P(R,cP,'',sM); P(R,cS,'',{...sM,b:true},`IF(${L(cP)}${x}="","",ROUND(${L(cP)}${x}*${L(cQ)}${x},2))`); });
+  const T=HR+1+rows.length, a=HR+2, b=T, sTot={b:true,bd:1,fill:'F7F9FB',sz:12};
+  for(let c=0;c<n;c++) P(T,c,'',sTot);
+  P(T,1,'Разом',sTot); P(T,cQ,rows.reduce((s,r)=>s+(+r.q||0),0),{...sTot,al:'center',nf:'General'},`SUM(${L(cQ)}${a}:${L(cQ)}${b})`);
+  if(hasS) P(T,cQ+1,+rows.reduce((s,r)=>s+(+r.S||0),0).toFixed(2),{...sTot,al:'center',nf:'0.00'},`SUM(${L(cQ+1)}${a}:${L(cQ+1)}${b})`);
+  P(T,cS,'',{...sTot,al:'right',nf:'#,##0.00'},`SUM(${L(cS)}${a}:${L(cS)}${b})`);
+  const blob=makeXlsx([{name:'Замовлення',cells,widths:W,merges:[`A1:${L(n-1)}1`,`B3:${L(Math.max(1,n-5))}3`],heights:{0:28,2:24,3:24,[HR]:30},print:`$${HR+1}:$${HR+1}`,freeze:HR+1}]);
+  const a2=document.createElement('a'); a2.href=URL.createObjectURL(blob); a2.download=`${[o.no,o.cust].filter(Boolean).join(' ')||'Замовлення'}.xlsx`.replace(/[\\/:*?"<>|]+/g,' '); a2.click(); setTimeout(()=>URL.revokeObjectURL(a2.href),5000);
+}
+
+// ---------- експорт Excel: аркуш «Замовлення» (як таблиця на екрані) + «Позиції» ----------
+async function exportXlsx(list,name){
+  if(!list.length) throw new Error('Немає замовлень для експорту');
+  await loadX();
+  const C=usedCols(list), st=(o,n)=>{ const s=o.d.stages.find(x=>x.n===n); if(!s||!s.on) return '—';
+    if(o.d.mode==='qty') return `${dSum(o,n)}/${qSum(o)}`; const p=o.d.marks[n]?.p||0; return p>=100?'✓':p?p+'%':''; };
+  const A=[['№','Замовник','Тип','Позиції','Запуск','Відвантаження','Метал','Комплектуючі',...C,'Прогрес, %','Відвантажено','Примітка']];
+  for(const o of list) A.push([o.no,o.cust,typeOf(o.kind).n+(o.title?' · '+o.title:''),
+    o.d.mode==='qty'?o.d.items.map(i=>`${i.n}${i.o?' '+i.o:''} × ${+i.q||0}`).join('; '):o.d.list?.length?`${o.d.list.length} поз.`:'',
+    fmtD(o.start),fmtD(o.ship),MAT[o.d.mat||0],hasComp(o)?MAT[o.d.comp||0]:'—',...C.map(n=>st(o,n)),Math.round(prog(o)*100),fmtD(o.shipped),o.d.note||'']);
+  const P=[['№ замовлення','Замовник','Тип','Найменування','Колір / матеріал','Розмір','Кількість','Площа, м²',...C]];
+  for(const o of list){
+    for(const i of o.d.mode==='qty'?o.d.items:[]) P.push([o.no,o.cust,typeOf(o.kind).n,i.n,i.o,'',+i.q||0,'',...C.map(n=>act(o).includes(n)?(+i.done?.[n]||0):'—')]);
+    for(const r of o.d.list||[]) P.push([o.no,o.cust,typeOf(o.kind).n,r.n,'',r.s,r.q,r.S||'',...C.map(()=>'')]);
+  }
+  const wb=XLSX.utils.book_new(), sh=(rows,w)=>{ const s=XLSX.utils.aoa_to_sheet(rows); s['!cols']=rows[0].map((_,i)=>({wch:w[i]||12})); s['!autofilter']={ref:s['!ref']}; return s; };
+  XLSX.utils.book_append_sheet(wb,sh(A,[12,22,24,40,10,13,10,12]),'Замовлення');
+  if(P.length>1) XLSX.utils.book_append_sheet(wb,sh(P,[12,22,14,30,16,16,10,10]),'Позиції');
+  XLSX.writeFile(wb,`${name} ${today()}.xlsx`.replace(/[\\/:*?"<>|]+/g,' '));
+}
+
+// ---------- імпорт Excel ----------
+// Файл з КП (прихований аркуш _dani — усе замовлення JSON) або будь-яка таблиця з колонкою «Найменування».
+// Корпуси й кронштейни — окремими замовленнями з кількістю, решта — одне замовлення «Повітроводи» зі списком позицій.
+const loadX=()=>window.XLSX||new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; s.onload=()=>ok(XLSX); s.onerror=()=>no(new Error('Не вдалося завантажити читач Excel')); document.head.append(s); });
+const numv=v=>+String(v??'').replace(/\s/g,'').replace(',','.')||0;
+function normDate(v){
+  if(typeof v==='number') return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);
+  v=String(v??'').trim(); let m=v.match(/^(\d{4})-(\d\d)-(\d\d)/); if(m) return m[0];
+  m=v.match(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})/); if(m) return `${m[3].length===2?'20'+m[3]:m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  return '';
+}
+function readOrder(wb){
+  const dn=wb.SheetNames.find(n=>n==='_dani');
+  if(dn){ try{ const o=JSON.parse(XLSX.utils.sheet_to_json(wb.Sheets[dn],{header:1,defval:''}).map(r=>r[0]).join(''));
+    return {meta:{no:o.no||'',cust:o.customer||'',start:normDate(o.start),ship:normDate(o.ship)},
+      rows:(o.rows||[]).map(r=>({n:String(r.name||''),s:String(r.size||''),q:numv(r.qty),S:numv(r.S),note:String(r.note||''),u:/^повітровід/i.test(r.name||'')?'м':'шт'}))}; }catch(e){} }
+  const A=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true});
+  const hr=A.findIndex(r=>r.some(c=>/найменуван|назва/i.test(c)));
+  if(hr<0) throw new Error('Не знайдено колонки «Найменування»');
+  const H=A[hr].map(c=>String(c).toLowerCase()), col=re=>H.findIndex(c=>re.test(c));
+  const C={n:col(/найменуван|назва/),s:col(/розмір/),q:col(/^к-?сть|кількість|^кол/),S:col(/площа|^s[ ,]/),note:col(/примітк/),u:col(/^од/),o:col(/колір|матеріал|покриття/)};
+  const meta={no:'',cust:'',start:'',ship:''}, next=(r,i)=>r.slice(i+1).find(c=>String(c).trim()!=='')??'';
+  for(const r of A.slice(0,hr)) r.forEach((c,i)=>{ const t=String(c).toLowerCase();
+    if(/замовник/.test(t)) meta.cust=String(String(c).split(':')[1]?.trim()||next(r,i)).trim();
+    else if(/запуск/.test(t)) meta.start=normDate(next(r,i));
+    else if(/відвантаж/.test(t)) meta.ship=normDate(next(r,i));
+    const m=String(c).match(/\b(\d{6}-\d+)\b/); if(m&&!meta.no) meta.no=m[1]; });
+  const rows=[];
+  for(const r of A.slice(hr+1)){ const n=String(r[C.n]??'').trim(); if(!n) continue; if(/^разом|^всього/i.test(n)) break;
+    rows.push({n,s:C.s<0?'':String(r[C.s]),q:C.q<0?1:numv(r[C.q]),S:C.S<0?0:numv(r[C.S]),note:C.note<0?'':String(r[C.note]),o:C.o<0?'':String(r[C.o]),u:C.u<0?'шт':String(r[C.u]||'шт')}); }
+  return {meta,rows};
+}
+// рядок → {kind, n, o} для корпусів і кронштейнів, інакше kind 'duct'
+function classify(r){
+  const t=[r.n,r.s,r.note,r.o].join(' ').toLowerCase();
+  if(/корпус/.test(t)){ const c=(t.match(/(\d+)\s*-?\s*комір/)||[])[1]||(t.match(/\b(16|8|4)\b/)||[])[1]||'';
+    return {kind:'body',n:c?`Корпус ${c} комір${c==='4'?'ки':'ок'}${/плат/.test(t)?' з платою':''}`:r.n,o:/графіт/.test(t)?'Графіт':/біл/.test(t)?'Білий':''}; }
+  if(/кронштейн/.test(t)){ const z=/xxl|\bк-?3\b/.test(t)?'XXL':/xl|\bк-?2\b/.test(t)?'XL':/\bl\b|\bк-?1\b/.test(t)?'L':'';
+    return {kind:'brk',n:z?'Кронштейн '+z:r.n,o:/нерж/.test(t)?'Нержавійка':/графіт/.test(t)?'Оцинковка графіт':/оцинк|сір/.test(t)?'Оцинковка сіра':''}; }
+  return {kind:'duct'};
+}
+function groupRows(rows){
+  const G={};
+  for(const r of rows){ const c=classify(r), g=G[c.kind]||={kind:c.kind,items:[],list:[]};
+    if(c.kind==='duct') g.list.push({n:r.n,s:r.s,q:r.q,S:r.S,u:r.u});
+    else{ const x=g.items.find(i=>i.n===c.n&&i.o===c.o); if(x) x.q+=r.q; else g.items.push({n:c.n,o:c.o,q:r.q,done:{}}); } }
+  return Object.values(G);
+}
+$('#impf').onchange=async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file) return;
+  let R; try{ await loadX(); R=readOrder(XLSX.read(await file.arrayBuffer())); }catch(x){ return alert('Не вдалося прочитати файл: '+x.message); }
+  const G=groupRows(R.rows); if(!G.length) return alert('У файлі не знайдено позицій');
+  if(!R.meta.no) R.meta.no=await nextNo();
+  const ex=g=>ORD.find(o=>o.no===R.meta.no&&o.kind===g.kind);
+  dlg(`<h3>Імпорт: ${esc(file.name)}</h3><div class="grid">
+      <label>№ замовлення<input name="no" value="${esc(R.meta.no)}"></label><label>Замовник<input name="cust" value="${esc(R.meta.cust)}" required></label>
+      <label>Запуск в роботу<input type="date" name="start" value="${R.meta.start||today()}"></label><label>Відвантаження<input type="date" name="ship" value="${R.meta.ship}"></label></div>
+    <p>Буде створено:</p><ul>${G.map(g=>`<li><b>${esc(typeOf(g.kind).n)}</b>: ${g.kind==='duct'?`${g.list.length} позицій${g.list.some(r=>r.S)?', '+(+g.list.reduce((a,r)=>a+r.S,0).toFixed(2))+' м²':''}`
+      :g.items.map(i=>`${esc(i.n)} ${esc(i.o)} × ${i.q}`).join('; ')}${ex(g)?' — <i>оновить існуюче замовлення з цим №</i>':''}</li>`).join('')}</ul>`,
+    async f=>{
+      const m={no:f.no.value.trim(),cust:f.cust.value.trim(),start:f.start.value||null,ship:f.ship.value||null};
+      for(const g of G){
+        const old=ORD.find(o=>o.no===m.no&&o.kind===g.kind), d=old?structuredClone(old.d):fromType(g.kind);
+        if(g.kind==='duct'){ d.list=g.list; d.area=+g.list.reduce((a,r)=>a+r.S,0).toFixed(3); }
+        else{ for(const i of g.items){ const p=d.items.find(x=>x.n===i.n&&x.o===i.o); if(p) i.done=p.done; } d.items=g.items; }
+        if(old){ await DB.save(old.id,{...m,d}); await DB.addLog(old.id,'оновлено з Excel: '+file.name); }
+        else{ const n=await DB.add({kind:g.kind,title:'',...m,d}); await DB.addLog(n.id,'імпорт з Excel: '+file.name); }
+      }
+    });
+};
+
+// ---------- налаштування (офіс) ----------
+let W=null;
+function renderSet(){
+  W=W||structuredClone(SET);
+  const st=allStages();
+  const normTxt=n=>Object.entries(n||{}).sort((a,b)=>a[0]-b[0]).map(([t,a])=>`${t}:${a}`).join(' ');
+  $('#main').innerHTML=`<p>Типи замовлень і їхні етапи. Галочка — етап типово активний у новому замовленні. Зміни діють на нові замовлення; в існуючому етапи міняються в самому замовленні.</p>
+    ${W.types.map((t,i)=>`<fieldset><legend>${esc(t.n)}</legend>
+      <div class="row"><label class="fld">Назва<input data-p="${i}.n" value="${esc(t.n)}"></label>
+        <label class="fld">Облік<select data-p="${i}.mode"><option value="mark"${t.mode==='mark'?' selected':''}>відмітка / %</option><option value="qty"${t.mode==='qty'?' selected':''}>кількість штук</option></select></label>
+        <label class="fld">Комплектуючі<input type="checkbox" data-p="${i}.comp" data-k="chk"${(t.comp??!['duct','brk'].includes(t.k))?' checked':''}></label>
+        <label class="fld" style="flex:1">Варіанти кольору / матеріалу (через кому)<input data-p="${i}.opts" data-k="list" value="${esc(t.opts.join(', '))}"></label></div>
+      <div class="fld" style="margin-top:8px">Етапи</div>
+      <div class="chips">${t.stages.map((s,k)=>`<span class="chip${s.on?'':' off'}"><input type="checkbox" data-p="${i}.stages.${k}.on" data-k="chk"${s.on?' checked':''}>
+        <input data-p="${i}.stages.${k}.n" value="${esc(s.n)}" size="${Math.max(6,s.n.length)}" style="border:0;padding:0">
+        ${k>0?`<button type="button" data-a="up" data-i="${i}" data-k="${k}" title="Раніше">←</button>`:''}<button type="button" data-a="rmSt" data-i="${i}" data-k="${k}" title="Видалити">×</button></span>`).join('')}
+        <button type="button" data-a="addSt" data-i="${i}">+ етап</button></div>
+      <div class="fld" style="margin-top:8px">Найменування (для обліку штук) і норма металу на 1 шт — «товщина:м²», напр. <code>1.5:0.77 2:0.94</code></div>
+      <div class="rows">${t.vars.map((v,k)=>`<div class="row"><input data-p="${i}.vars.${k}.n" value="${esc(v.n)}" style="flex:1;min-width:180px">
+        <input data-p="${i}.vars.${k}.norm" data-k="norm" value="${esc(normTxt(v.norm))}" placeholder="1.5:0.77"><button type="button" data-a="rmV" data-i="${i}" data-k="${k}">×</button></div>`).join('')}
+        <div><button type="button" data-a="addV" data-i="${i}">+ найменування</button></div></div>
+      ${['duct','body','brk','other'].includes(t.k)?'':`<button type="button" class="del" data-a="rmT" data-i="${i}">Видалити тип</button>`}</fieldset>`).join('')}
+    <p><button type="button" data-a="addT">+ тип замовлення</button> <button type="button" class="pri" data-a="save">Зберегти налаштування</button> <button type="button" data-a="reset">Скасувати зміни</button></p>
+    ${DB.demo?'':`<fieldset><legend>Користувачі</legend><p>Нових людей додають у Supabase: Authentication → Users → Add user (email і пароль, галочка Auto Confirm). Тут — ім’я, роль і дільниця.</p>
+      <div class="rows">${PROF.map(p=>`<div class="row" data-u="${p.id}"><input name="name" value="${esc(p.name)}">
+        <select name="role"><option value="office"${p.role==='office'?' selected':''}>офіс (усе)</option><option value="stage"${p.role==='stage'?' selected':''}>дільниця</option></select>
+        <select name="stage"><option value=""></option>${[...new Set([...st,p.stage].filter(Boolean))].map(n=>`<option${n===p.stage?' selected':''}>${esc(n)}</option>`).join('')}</select>
+        <button type="button" data-a="saveU">Зберегти</button></div>`).join('')}</div></fieldset>`}`;
+}
+function syncSet(){
+  for(const el of $('#main').querySelectorAll('[data-p]')){
+    const p=el.dataset.p.split('.'), last=p.pop(); let o=W.types; for(const k of p) o=o[k];
+    const k=el.dataset.k;
+    o[last]=k==='chk'?(el.checked?1:0):k==='list'?el.value.split(',').map(s=>s.trim()).filter(Boolean)
+      :k==='norm'?Object.fromEntries(el.value.split(/\s+/).map(s=>s.replace(',','.').split(':')).filter(a=>a.length===2&&+a[1]>0).map(([t,a])=>[t,+a])):el.value.trim();
+  }
+}
+$('#main').addEventListener('click',async e=>{
+  if(VIEW!=='set') return;
+  const b=e.target.closest('[data-a]'); if(!b) return;
+  const a=b.dataset.a, i=+b.dataset.i, k=+b.dataset.k;
+  if(a==='saveU'){ const r=b.closest('[data-u]'); return run(()=>DB.saveProfile({id:r.dataset.u,name:r.querySelector('[name=name]').value.trim(),role:r.querySelector('[name=role]').value,stage:r.querySelector('[name=stage]').value}))(); }
+  if(a==='reset'){ W=null; return renderSet(); }
+  syncSet(); const t=W.types[i];
+  if(a==='save'){ const bad=W.types.find(t=>!t.n||t.stages.some(s=>!s.n)); if(bad) return alert('Порожня назва типу або етапу');
+    await run(()=>DB.saveSettings(W))(); W=null; return; }
+  if(a==='addSt') t.stages.splice(Math.max(0,t.stages.findIndex(s=>s.n===DONE)),0,{n:'Новий етап',on:1});
+  if(a==='rmSt') t.stages.splice(k,1);
+  if(a==='up') t.stages.splice(k-1,0,...t.stages.splice(k,1));
+  if(a==='addV') t.vars.push({n:'',norm:{}});
+  if(a==='rmV') t.vars.splice(k,1);
+  if(a==='addT') W.types.push({k:'t'+Date.now().toString(36),n:'Новий тип',mode:'mark',comp:1,stages:stg(['Порізка',DONE]),vars:[],opts:[]});
+  if(a==='rmT'){ if(ORD.some(o=>o.kind===t.k)) return alert('Є замовлення цього типу'); W.types.splice(i,1); }
+  renderSet();
+});
+
+boot();
+</script>
+</body></html>
