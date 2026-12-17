@@ -474,7 +474,7 @@ function orderXlsx(o){
   const cells={}, P=(r,c,v,s,f)=>{ cells[r+','+c]={v,s,f}; };
   const sT={bd:1,sz:12}, sC={bd:1,sz:12,al:'center'}, sN={bd:1,sz:12,al:'center',nf:'General'}, sM={bd:1,sz:12,al:'right',nf:'#,##0.00'}, H14={b:true,sz:14,wrap:false}, BOX={b:true,sz:14,bd:1,wrap:false};
   P(0,0,`ЗАМОВЛЕННЯ № ${o.no||''}`,{b:true,sz:15,al:'center'});
-  P(2,0,'Замовник:',{...H14,al:'left'}); P(2,1,o.cust||'',{...BOX,al:'left'});
+  P(2,1,'Замовник:',{...H14,al:'right'}); P(2,2,o.cust||'',{...BOX,al:'left'}); for(let c=3;c<=Math.max(2,n-4);c++) P(2,c,'',BOX);
   P(2,n-2,'Дата запуску в роботу:',{...H14,al:'right'}); P(2,n-1,fmtD(o.start),{...BOX,al:'right'});
   P(3,n-2,'Дата відвантаження:',{...H14,al:'right'}); P(3,n-1,fmtD(o.ship),{...BOX,al:'right'});
   H.forEach((t,c)=>P(HR,c,t,{b:true,fill:'EEF1F5',bd:1,al:'center',sz:12}));
@@ -487,7 +487,7 @@ function orderXlsx(o){
   P(T,1,'Разом',sTot); P(T,cQ,rows.reduce((s,r)=>s+(+r.q||0),0),{...sTot,al:'center',nf:'General'},`SUM(${L(cQ)}${a}:${L(cQ)}${b})`);
   if(hasS) P(T,cQ+1,+rows.reduce((s,r)=>s+(+r.S||0),0).toFixed(2),{...sTot,al:'center',nf:'0.00'},`SUM(${L(cQ+1)}${a}:${L(cQ+1)}${b})`);
   P(T,cS,'',{...sTot,al:'right',nf:'#,##0.00'},`SUM(${L(cS)}${a}:${L(cS)}${b})`);
-  const blob=makeXlsx([{name:'Замовлення',cells,widths:W,merges:[`A1:${L(n-1)}1`,`B3:${L(Math.max(1,n-5))}3`],heights:{0:28,2:24,3:24,[HR]:30},print:`$${HR+1}:$${HR+1}`,freeze:HR+1}]);
+  const blob=makeXlsx([{name:'Замовлення',cells,widths:W,merges:[`A1:${L(n-1)}1`,`C3:${L(Math.max(2,n-4))}3`],heights:{0:28,2:24,3:24,[HR]:30},print:`$${HR+1}:$${HR+1}`,freeze:HR+1}]);
   const a2=document.createElement('a'); a2.href=URL.createObjectURL(blob); a2.download=`${[o.no,o.cust].filter(Boolean).join(' ')||'Замовлення'}.xlsx`.replace(/[\\/:*?"<>|]+/g,' '); a2.click(); setTimeout(()=>URL.revokeObjectURL(a2.href),5000);
 }
 
