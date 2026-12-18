@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>iVent — статус замовлень</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font:14px/1.35 system-ui,Segoe UI,Arial,sans-serif;color:#1d2430;background:#f3f5f8}
+body{margin:0;-webkit-text-size-adjust:100%;text-size-adjust:100%;font:14px/1.35 system-ui,Segoe UI,Arial,sans-serif;color:#1d2430;background:#f3f5f8}
 button,input,select,textarea{font:inherit}
 button{cursor:pointer;border:1px solid #b9c2cf;background:#fff;border-radius:6px;padding:6px 12px}
 button.pri{background:#1f4e79;border-color:#1f4e79;color:#fff}
@@ -28,13 +28,17 @@ table.t{border-collapse:separate;border-spacing:0;width:100%}
 .t th:first-child{z-index:3}
 .t tr.shp{background:#e6f6ea}
 .tag.ok{background:#d4f0de;color:#176a3a;font-weight:600}
-.tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;background:#fff3cd;color:#7a5b00;font-size:11px;font-weight:normal}
+.tags{margin:3px 0 0}.tags .tag:first-child{margin-left:0}
+.its{display:grid;grid-template-columns:auto auto auto;justify-content:start;gap:2px 12px;margin-top:5px;font-size:13px;line-height:1.3}
+.its>*{white-space:nowrap}.its .c{color:#5d6878}.its b{text-align:right;white-space:nowrap}
+.sub{margin-top:3px;font-size:13px;color:#3d4757}.mt{color:#5d6878}
+.tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;background:#fff3cd;color:#7a5b00;font-size:12px;font-weight:normal}
 .t th.srt{cursor:pointer;user-select:none}.t th.srt:hover{background:#dde5ef}
 .t tr{background:#fff}
 .t tr.late td:first-child{box-shadow:inset 4px 0 #d93025}
 .t tr.soon td:first-child{box-shadow:inset 4px 0 #f2a600}
 .t td.no{cursor:pointer;color:#1f4e79;font-weight:600;text-decoration:underline dotted}
-.t td.what{white-space:normal;min-width:180px;max-width:320px;text-align:left}
+.t td.what{white-space:normal;min-width:200px;text-align:left}
 .t td.what small{color:#5d6878}
 .t td.na{background:repeating-linear-gradient(45deg,#f1f2f4,#f1f2f4 5px,#e6e8eb 5px,#e6e8eb 10px);color:#9aa3ae}
 .t td.st{min-width:70px;font-weight:600}
@@ -60,7 +64,7 @@ dialog menu .left{margin-right:auto}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{display:flex;align-items:center;gap:4px;border:1px solid #b9c2cf;border-radius:16px;padding:3px 10px;background:#fff}
 .chip.off{background:#f1f2f4;color:#9aa3ae;text-decoration:line-through}
-.log{font-size:12px;color:#5d6878;max-height:160px;overflow:auto;border-top:1px solid #e3e7ed;margin-top:12px;padding-top:6px}
+.log{font-size:13px;color:#5d6878;max-height:160px;overflow:auto;border-top:1px solid #e3e7ed;margin-top:12px;padding-top:6px}
 .big button{min-width:90px;padding:12px}
 fieldset{border:1px solid #d5dbe4;border-radius:8px;margin:0 0 12px;background:#fff}
 legend{font-weight:600}
@@ -68,9 +72,30 @@ legend{font-weight:600}
 .err{color:#b3261e;min-height:1.2em}
 body.drag main{outline:3px dashed #1f4e79;outline-offset:-6px}
 dialog:has(.qt){max-width:min(920px,96vw)}
-.qt th,.qt td.l{white-space:normal}.qt input{width:70px}
+.qt th,.qt td.l{white-space:normal}.qt tr.ok td{background:#e6f6ea;color:#176a3a}.qt tr.wait td{color:#9aa3ae}.qt td small{color:#5d6878}
+.hist{max-height:240px}.hist table{margin-top:4px}.qt input{width:70px}
 .hist button{padding:1px 8px;margin-left:6px;font-size:12px}
-@media(max-width:600px){header b{width:100%}main{padding:4px}.wrap{max-height:none}}
+.cards{display:none}
+dialog form{overflow-x:auto}
+@media(max-width:700px){
+  header b{width:100%} header{position:static} main{padding:6px} .wrap{max-height:none}
+  .wrap.hc{display:none} .cards{display:flex;flex-direction:column;gap:8px}
+  .card{background:#fff;border:1px solid #d5dbe4;border-radius:8px;padding:8px 10px}
+  .card.late{border-left:5px solid #d93025}.card.soon{border-left:5px solid #f2a600}.card.shp{background:#e6f6ea}
+  .card .ch{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.card .ch .sp{flex:1}
+  .card .no{color:#1f4e79;font-weight:600;text-decoration:underline dotted;cursor:pointer;padding:4px 0}
+  .card .cw small{color:#5d6878}.card .late-d{color:#d93025;font-weight:600}
+  .cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:5px;margin:8px 0 4px}
+  .cg>div{border:1px solid #e3e7ed;border-radius:6px;padding:5px 4px;text-align:center;font-weight:600;min-height:48px;background:#fff}
+  .cg small{display:block;font-size:11px;color:#5d6878;font-weight:normal}
+  .cg .full,.cg .m2{background:#d4f0de;color:#176a3a}.cg .part,.cg .m1{background:#fff1c7;color:#6b4e00}.cg .zero{color:#9aa3ae}.cg .m0{background:#fde2e0;color:#9b1c14}
+  .cg .ed{box-shadow:inset 0 0 0 1px #1f4e79}
+  .cl{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px} .cl button{padding:10px 14px}
+  dialog{max-width:calc(100vw / var(--z,1))!important;width:calc(100vw / var(--z,1));max-height:calc(100dvh / var(--z,1));margin:0;border-radius:0} dialog form{padding:12px}
+  .qt th,.qt td{padding:5px 4px;font-size:12px} .qt .mh{display:none} .qt input{width:56px}
+  dialog menu button{flex:1 1 auto;padding:10px}
+  .grid{grid-template-columns:1fr 1fr}
+}
 </style></head>
 <body>
 <form id="login" hidden><b>iVent — статус замовлень</b>
@@ -242,6 +267,7 @@ function render(){
     ${VIEW==='work'||VIEW==='arch'?'<button id="exp" title="Список показаних зараз замовлень зі статусами">Список в Excel ↓</button>':''}
     ${canShip()&&VIEW==='work'&&ORD.some(allShipped)?`<button id="toArch" title="Перемістити в архів усі повністю відвантажені">Відвантажені → в архів (${ORD.filter(allShipped).length})</button>`:''}
     ${isOff()&&VIEW==='work'?'<button id="imp">Імпорт Excel</button><button class="pri" id="new">+ Замовлення</button>':''}
+    ${ZM!==1?`<button id="z1" title="Масштаб (щипок двома пальцями). Натиснути — 100%">${Math.round(ZM*100)}%</button>`:''}
     <span>${esc(ME.name)}${ME.role==='office'?' (офіс)':mySt().length?' · '+esc(mySt().join(', ')):''}</span>
     ${DB.demo?'':'<button id="out">Вийти</button>'}`;
   const dm=$('#demo'); dm.hidden=!DB.demo;
@@ -253,6 +279,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-view]'); if(b){ VIEW=b.dataset.view; if(VIEW==='arch') ARCH=await DB.archive(); if(VIEW==='trash') TRASH=await DB.trash(); render(); return; }
   if(e.target.id==='new') return orderDlg(null);
   if(e.target.id==='imp') return $('#impf').click();
+  if(e.target.id==='z1'){ setZ(1); return render(); }
   if(e.target.id==='toArch'){ const L=ORD.filter(allShipped); if(confirm(`Перемістити в архів відвантажені замовлення (${L.length})?\n`+L.map(o=>`${o.no||'б/н'} · ${o.cust}`).join('\n'))) run(async()=>{ for(const o of L){ await DB.patch(o.id,['shipped'],lastShip(o)); await DB.addLog(o.id,'в архів'); } })(); return; }
   if(e.target.id==='exp') return run(()=>exportXlsx(shown(),VIEW==='arch'?'Архів':'В роботі'))();
   if(e.target.id==='out'){ await DB.signOut(); location.reload(); }
@@ -271,12 +298,15 @@ function filt(list){
   const q=Q.trim().toLowerCase();
   return list.filter(o=>(!KF||o.kind===KF)&&(!CF||o.cust===CF)&&(!q||(o.no+' '+o.cust+' '+o.title).toLowerCase().includes(q)));
 }
-function what(o){
-  const t=typeOf(o.kind), it=o.d.mode==='qty'?o.d.items.map(i=>`${esc(i.n)}${i.o?' '+esc(i.o):''} × ${+i.q||0}`).join('<br>'):'';
+// склад замовлення: позиції — табличкою (найменування · колір · кількість), позначки статусу — окремим рядком
+function what(o,short){
+  const t=typeOf(o.kind), its=!short&&o.d.mode==='qty'?o.d.items:[];
   const ls=o.d.list?.length?`${o.d.list.length} поз.${o.d.area?' · '+o.d.area+' м²':''}`:'';
   const dv=act(o).includes(DONE)?stVal(o,DONE):null, sf=shFrac(o);
   const bd=(dv>0&&dv<1?'<span class="tag">частково готове</span>':'')+(sf>0&&sf<1?'<span class="tag">частково відвантажено</span>':'')+(allShipped(o)?'<span class="tag ok">✓ відвантажено</span>':'');
-  return `<b>${esc(t.n)}</b> <small>${esc(mOf(o).toLowerCase())}</small>${o.title?' · '+esc(o.title):''}${bd}${it?'<br><small>'+it+'</small>':''}${ls?'<br><small>'+ls+'</small>':''}${o.d.note?'<br><small>'+esc(o.d.note)+'</small>':''}`;
+  return `<b>${esc(t.n)}</b> <small class="mt">${esc(mOf(o).toLowerCase())}</small>${o.title?' · '+esc(o.title):''}${bd?`<div class="tags">${bd}</div>`:''}
+    ${its.length?`<div class="its">${its.map(i=>`<span>${esc(i.n)}</span><span class="c">${esc(i.o||'')}</span><b>${+i.q||0} шт</b>`).join('')}</div>`:''}
+    ${ls?`<div class="sub">${ls}</div>`:''}${o.d.note?`<div class="sub">${esc(o.d.note)}</div>`:''}`;
 }
 function shCell(o){
   const v=shFrac(o), cls=v>=1?'full':v>0?'part':'zero', L=ships(o);
@@ -305,21 +335,31 @@ function sortList(list){
     return dir*c||String(a.no).localeCompare(String(b.no),'uk',{numeric:true}); });
 }
 const th=(k,n,cls='')=>`<th class="srt ${cls}" data-sort="${esc(k)}">${esc(n)}${SORT.k===k?(SORT.dir>0?' ▲':' ▼'):''}</th>`;
+// на телефоні (вузький екран) замість таблиці — картки: ті самі клітинки (data-o/data-s/data-m, клас ed), лише активні етапи з підписом
+const asCard=(h,lb)=>h.replace(/^\s*<td([^>]*)>/,(m,a)=>`<div data-cell${a}><small>${esc(lb)}</small>`).replace(/<\/td>\s*$/,'</div>');
 function table(list,arch){
   const C=usedCols(list), t=today(), soon=addD(t,2);
   list=sortList(list);
   if(!list.length) return `<div class="empty">${arch?'Архів порожній':'Немає замовлень'}</div>`;
-  return `<div class="wrap"><table class="t"><thead><tr>${th('no','№','l')}${th('cust','Замовник','l')}${th('what','Виріб','l')}${th('start','Запуск')}${th('ship','Відвантаження')}${th('mat','Метал')}${th('comp','Комплект.')}
-    ${C.map(n=>th('st:'+n,n)).join('')}${th('prog','Прогрес')}${th('shp','Відвантажено')}${arch?th('shipped','Закрито'):canShip()?'<th></th>':''}</tr></thead><tbody>
-    ${list.map(o=>{
-      const late=!arch&&o.ship&&o.ship<t&&!isDone(o), sn=!arch&&!late&&o.ship&&o.ship<=soon&&!isDone(o), p=Math.round(prog(o)*100);
-      const mc=k=>`<td class="m${o.d[k]||0}${arch?'':' ed mt'}" data-o="${o.id}" data-m="${k}">${MAT[o.d[k]||0]}</td>`;
-      const fs=!arch&&allShipped(o);
-      return `<tr class="${fs?'shp':late?'late':sn?'soon':''}"><td class="l no" data-open="${o.id}">${esc(o.no)||'б/н'}</td><td class="l">${esc(o.cust)}</td><td class="what">${what(o)}</td>
+  const R=list.map(o=>{
+    const late=!arch&&o.ship&&o.ship<t&&!isDone(o), sn=!arch&&!late&&o.ship&&o.ship<=soon&&!isDone(o), p=Math.round(prog(o)*100), fs=!arch&&allShipped(o);
+    const mc=k=>`<td class="m${o.d[k]||0}${arch?'':' ed mt'}" data-o="${o.id}" data-m="${k}">${MAT[o.d[k]||0]}</td>`;
+    const pc=`<td>${p}%<div class="bar"><i style="width:${p}%"></i></div></td>`;
+    const last=arch?`${fmtD(o.shipped)}${isOff()?` <button data-unship="${o.id}">Повернути</button> <button class="del" data-trash="${o.id}">У кошик</button>`:''}`
+      :canShip()?(fs?`<b style="color:#176a3a">Відвантажено</b> <button data-toarch="${o.id}" title="Перемістити в архів">В архів</button>`:`<button data-ship="${o.id}"${shipLeft(o)?' class="pri"':''}>Відвантажити</button>`):'';
+    const cls=fs?'shp':late?'late':sn?'soon':'';
+    const row=`<tr class="${cls}"><td class="l no" data-open="${o.id}">${esc(o.no)||'б/н'}</td><td class="l">${esc(o.cust)}</td><td class="what">${what(o)}</td>
         <td>${fmtD(o.start)}</td><td class="${late?'late-d':''}">${fmtD(o.ship)}</td>${mc('mat')}${hasComp(o)?mc('comp'):'<td class="na" title="Комплектуючих немає">—</td>'}
-        ${C.map(n=>cell(o,n,arch)).join('')}<td>${p}%<div class="bar"><i style="width:${p}%"></i></div></td>${shCell(o)}
-        ${arch?`<td>${fmtD(o.shipped)}${isOff()?` <button data-unship="${o.id}">Повернути</button> <button class="del" data-trash="${o.id}">У кошик</button>`:''}</td>`:canShip()?`<td>${fs?`<b style="color:#176a3a">Відвантажено</b> <button data-toarch="${o.id}" title="Перемістити в архів">В архів</button>`:`<button data-ship="${o.id}"${shipLeft(o)?' class="pri"':''}>Відвантажити</button>`}</td>`:''}</tr>`;
-    }).join('')}</tbody></table></div>`;
+        ${C.map(n=>cell(o,n,arch)).join('')}${pc}${shCell(o)}${arch||canShip()?`<td>${last}</td>`:''}</tr>`;
+    const card=`<div class="card ${cls}"><div class="ch"><span class="no" data-open="${o.id}">${esc(o.no)||'б/н'}</span><b>${esc(o.cust)}</b><span class="sp"></span>
+        <span class="${late?'late-d':''}">${o.ship?'відвантаж. '+fmtD(o.ship):''}</span></div><div class="cw">${what(o)}</div>
+      <div class="cg">${asCard(mc('mat'),'Метал')}${hasComp(o)?asCard(mc('comp'),'Комплект.'):''}${act(o).map(n=>asCard(cell(o,n,arch),n)).join('')}${asCard(shCell(o),'Відвантажено')}${asCard(pc,'Прогрес')}</div>
+      ${last?`<div class="cl">${last}</div>`:''}</div>`;
+    return {row,card};
+  });
+  return `<div class="wrap hc"><table class="t"><thead><tr>${th('no','№','l')}${th('cust','Замовник','l')}${th('what','Виріб','l')}${th('start','Запуск')}${th('ship','Відвантаження')}${th('mat','Метал')}${th('comp','Комплект.')}
+    ${C.map(n=>th('st:'+n,n)).join('')}${th('prog','Прогрес')}${th('shp','Відвантажено')}${arch?th('shipped','Закрито'):canShip()?'<th></th>':''}</tr></thead><tbody>
+    ${R.map(r=>r.row).join('')}</tbody></table></div><div class="cards">${R.map(r=>r.card).join('')}</div>`;
 }
 function shown(){
   if(VIEW==='arch') return filt(ARCH);
@@ -339,7 +379,7 @@ function renderTrash(){
 $('#main').addEventListener('click',e=>{
   const hs=e.target.closest('th[data-sort]');
   if(hs){ const k=hs.dataset.sort; SORT=SORT.k===k?{k,dir:-SORT.dir}:{k,dir:1}; return VIEW==='arch'?renderArch():renderWork(); }
-  const td=e.target.closest('td'), byId=id=>[...ORD,...ARCH,...TRASH].find(o=>o.id==id), q=a=>e.target.closest(`[data-${a}]`);
+  const td=e.target.closest('td,[data-cell],[data-open]'), byId=id=>[...ORD,...ARCH,...TRASH].find(o=>o.id==id), q=a=>e.target.closest(`[data-${a}]`);
   const now=()=>new Date().toISOString();
   if(q('trash')){ const o=byId(q('trash').dataset.trash); if(confirm(`Перемістити замовлення ${o.no||'б/н'} у кошик?`)) run(async()=>{ await DB.save(o.id,{deleted:now()}); await DB.addLog(o.id,'у кошик'); })(); return; }
   if(q('restore')){ const o=byId(q('restore').dataset.restore); run(async()=>{ await DB.save(o.id,{deleted:null}); await DB.addLog(o.id,'повернуто з кошика'); })(); return; }
@@ -366,7 +406,7 @@ function dlg(html,fn,btns='<button value="x" formnovalidate>Скасувати</
 }
 const listHtml=o=>o.d.list?.length?`<details><summary>Позиції (${o.d.list.length})</summary><table class="t"><tr><th>№</th><th class="l">Найменування</th><th>Розмір</th><th>К-сть</th><th>Площа, м²</th></tr>
   ${o.d.list.map((r,i)=>`<tr><td>${i+1}</td><td class="l">${esc(r.n)}</td><td>${esc(r.s)}</td><td>${esc(r.q)}</td><td>${r.S||''}</td></tr>`).join('')}</table></details>`:'';
-const head=(o,l)=>`<h3>${esc(o.no)||'б/н'} · ${esc(o.cust)}</h3><div>${what(o)}</div>${l?listHtml(o):''}`;
+const head=(o,l,short)=>`<h3>${esc(o.no)||'б/н'} · ${esc(o.cust)}</h3><div>${what(o,short)}</div>${l?listHtml(o):''}`;
 function markDlg(o,n){
   const cur=o.d.marks[n]?.p||0;
   dlg(head(o)+`<p>Етап <b>${esc(n)}</b>: зараз ${cur}%</p>`,
@@ -378,10 +418,10 @@ function markDlg(o,n){
 function qtyDlg(o,n){
   const a=act(o), prev=a[a.indexOf(n)-1];
   const lim=i=>prev?Math.min(+i.done?.[prev]||0,+i.q||0):+i.q||0, cur=i=>Math.min(+i.done?.[n]||0,+i.q||0);
-  const f=dlg(head(o)+`<p>Етап <b>${esc(n)}</b>: у колонці «Нова партія» — скільки штук додається зараз${prev?` (не більше, ніж пройшли «${esc(prev)}»)`:''}. Виправити помилку — від’ємне число.</p>
-    <table class="t qt"><tr><th class="l">Позиція</th><th>Замовлено</th>${prev?`<th>Пройшли «${esc(prev)}»</th>`:''}<th>Вже пройшли етап</th><th>З них відвантажено</th><th>Нова партія</th><th>Стане</th></tr>
+  const f=dlg(head(o,0,1)+`<p>Етап <b>${esc(n)}</b>: у колонці «Нова партія» — скільки штук додається зараз${prev?` (не більше, ніж пройшли «${esc(prev)}»)`:''}. Виправити помилку — від’ємне число.</p>
+    <table class="t qt"><tr><th class="l">Позиція</th><th class="mh">Замовлено</th>${prev?`<th>Пройшли «${esc(prev)}»</th>`:''}<th>Вже пройшли етап</th><th>З них відвантажено</th><th>Нова партія</th><th>Стане</th></tr>
     ${o.d.items.map((i,k)=>{ const c=cur(i), fr=Math.max(0,lim(i)-c);
-      return `<tr><td class="l">${esc(i.n)} ${esc(i.o)}</td><td>${+i.q||0}</td>${prev?`<td>${lim(i)}</td>`:''}<td><b>${c}</b></td><td>${shQ(o,k)||'—'}</td>
+      return `<tr><td class="l">${esc(i.n)} ${esc(i.o)}</td><td class="mh">${+i.q||0}</td>${prev?`<td>${lim(i)}</td>`:''}<td><b>${c}</b></td><td>${shQ(o,k)||'—'}</td>
         <td><span class="row" style="flex-wrap:nowrap"><input type="number" name="q${k}" data-c="${c}" min="${-c}" max="${fr}" value="0">${fr?`<button type="button" data-all="${fr}">+${fr}</button>`:''}</span></td><td data-res="${k}">${c}</td></tr>`; }).join('')}</table>`,
     async f=>{ for(const [k,i] of o.d.items.entries()){ const v=Math.max(0,Math.min(cur(i)+Math.round(+f['q'+k].value||0),lim(i))); if(v!==(+i.done?.[n]||0)) await DB.patch(o.id,['items',k,'done',n],v); } });
   const upd=()=>o.d.items.forEach((i,k)=>{ f.querySelector(`[data-res="${k}"]`).textContent=Math.max(0,Math.min(cur(i)+Math.round(+f['q'+k].value||0),lim(i))); });
@@ -390,7 +430,8 @@ function qtyDlg(o,n){
 }
 // історія відвантажень з кнопкою «Лист ↓» (Excel для друку й клієнта) — у діалогах відвантаження, замовлення й перегляду
 const shTxt=(o,x)=>x.all?'усе':x.q?sIt(o).map((i,k)=>+x.q[k]?`${i.n}${i.s?' '+i.s:''}${i.o?' '+i.o:''} × ${x.q[k]}`:'').filter(Boolean).join('; '):x.p+'%';
-const histHtml=o=>{ const L=ships(o); return L.length?`<div class="log hist"><b>Історія відвантажень</b>${L.map((x,k)=>`<div>${k+1}. ${fmtD(x.at)}${x.by?' · '+esc(x.by):''} · ${esc(shTxt(o,x))}${x.note?' · '+esc(x.note):''}<button type="button" data-sl="${k}" title="Лист відвантаження № ${esc(o.no)}/${k+1} для друку">Лист ↓</button></div>`).join('')}</div>`:''; };
+const histHtml=o=>{ const L=ships(o); return L.length?`<div class="log hist"><b>Історія відвантажень</b><table class="t qt"><tr><th>№</th><th>Дата</th><th class="l">Що відвантажено</th><th class="l">Примітка</th><th class="l">Хто</th><th></th></tr>
+  ${L.map((x,k)=>`<tr><td>${esc(o.no)}/${k+1}</td><td>${fmtD(x.at)}</td><td class="l">${esc(shTxt(o,x)).split('; ').join('<br>')}</td><td class="l">${esc(x.note||'')}</td><td class="l">${esc(x.by||'')}</td><td><button type="button" data-sl="${k}" title="Лист відвантаження для друку">Лист ↓</button></td></tr>`).join('')}</table></div>`:''; };
 // кнопки діалогу: Excel, листи відвантаження, копія замовлення
 function bindDlg(f,o){
   f.querySelectorAll('[data-sl]').forEach(b=>b.onclick=()=>shipXlsx(o,+b.dataset.sl));
@@ -402,10 +443,17 @@ function bindDlg(f,o){
 const XLB='<button type="button" data-xl title="Позиції з колонками Ціна і Сума — для КП">Excel (КП) ↓</button><button type="button" data-xn title="Позиції без цін">Excel без цін ↓</button>';
 function shipDlg(o){
   const L=ships(o), it=sIt(o), byq=it.length>0, qm=o.d.mode==='qty', left=k=>Math.max(0,+(rdQ(o,k)-shQ(o,k)).toFixed(3)), leftP=Math.max(0,rdP(o)-shP(o));
-  const body=byq?`${qm?'':`<p>Готово (етап «${DONE}»): ${rdP(o)}%. Вкажіть, що відвантажуєте:</p>`}<div class="rows">${it.map((i,k)=>`<div class="row"><span style="flex:1">${esc(i.n)} ${esc(i.s||'')} ${esc(i.o||'')} — замовлено ${numv(i.q)}${qm?`, готово ${rdQ(o,k)}`:''}, відвантажено ${+shQ(o,k).toFixed(3)}</span>
-      <input type="number" name="q${k}" min="0" max="${left(k)}" step="any" value="${qm||rdP(o)>=100?left(k):0}"></div>`).join('')}</div>`
+  // таблиця: що замовлено, готово, вже відвантажено, скільки лишилось; поле — лише там, де є готове невідвантажене
+  const r3=v=>+(+v).toFixed(3), rows=it.map((i,k)=>{ const q=numv(i.q), sh=r3(shQ(o,k)), lf=left(k);
+    const st=sh>=q-1e-6?'ok':lf>0?'':'wait';
+    return `<tr class="${st}"><td class="l">${esc(i.n)}${i.s?' <b>'+esc(i.s)+'</b>':''}${i.o?' <small>'+esc(i.o)+'</small>':''}</td><td class="mh">${q}</td><td>${qm?rdQ(o,k):'—'}</td><td>${sh||'—'}</td><td>${r3(q-sh)||'—'}</td>
+      <td>${st==='ok'?'✓ усе відвантажено<input type="hidden" name="q'+k+'" value="0">':st==='wait'?'чекає виготовлення<input type="hidden" name="q'+k+'" value="0">'
+        :`<span class="row" style="flex-wrap:nowrap"><input type="number" name="q${k}" data-max="${lf}" min="0" max="${lf}" step="any" value="${qm||rdP(o)>=100?lf:0}"><button type="button" data-all="${lf}" title="Усе готове">${lf}</button></span>`}</td></tr>`; }).join('');
+  const body=byq?`${qm?'':`<p>Готово (етап «${DONE}»): <b>${rdP(o)}%</b>.</p>`}
+    <table class="t qt"><tr><th class="l">Позиція</th><th class="mh">Замовлено</th><th>Готово</th><th>Вже відвантажено</th><th>Залишилось відвантажити</th><th>Відвантажуємо зараз</th></tr>${rows}</table>
+    <p class="row"><b style="flex:1" id="shSum"></b><button type="button" data-fill="1">Усе готове</button><button type="button" data-fill="0">Нічого</button></p>`
     :`<label class="fld">Відвантажуємо, % (готово ${rdP(o)}%, уже відвантажено ${shP(o)}%)<input type="number" name="p" min="0" max="${leftP}" step="5" value="${leftP}"></label>`;
-  const f=dlg(head(o)+`<p class="row"><label class="fld">Дата<input type="date" name="at" value="${today()}" required></label><label class="fld" style="flex:1">Примітка (ТТН тощо)<input name="note"></label></p>
+  const f=dlg(head(o,0,1)+`<p class="row"><label class="fld">Дата<input type="date" name="at" value="${today()}" required></label><label class="fld" style="flex:1">Примітка (ТТН тощо)<input name="note"></label></p>
     <p><label><input type="checkbox" name="sl" checked> Сформувати лист відвантаження (Excel)</label></p>${body}${histHtml(o)}`,
     async(f,rv)=>{
       if(rv==='close'){ if(!confirm('Закрити замовлення? Невідвантажене лишиться невідвантаженим, замовлення перейде в архів.')) return;
@@ -419,6 +467,12 @@ function shipDlg(o){
     },
     `<button value="x" formnovalidate>Скасувати</button>${isOff()?'<button value="close" formnovalidate>Закрити замовлення</button>':''}<button value="ok" class="pri">Відвантажити</button>`);
   bindDlg(f,o);
+  if(!byq) return;
+  const N=()=>[...f.querySelectorAll('[data-max]')], upd=()=>{ const n=N().filter(i=>+i.value>0); f.querySelector('#shSum').textContent=n.length?`Зараз: ${n.length} поз., ${+n.reduce((a,i)=>a+numv(i.value),0).toFixed(3)} од.`:'Нічого не вибрано'; };
+  f.oninput=upd;
+  f.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{ b.previousElementSibling.value=b.dataset.all; upd(); });
+  f.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{ N().forEach(i=>i.value=+b.dataset.fill?i.dataset.max:0); upd(); });
+  upd();
 }
 function matDlg(o,k){
   dlg(head(o)+`<p>${k==='mat'?'Метал':'Комплектуючі'}:</p>`,(f,rv)=>DB.patch(o.id,[k],+rv),
@@ -909,6 +963,16 @@ $('#main').addEventListener('click',async e=>{
   renderSet();
 });
 
+// масштаб щипком двома пальцями (телефон): CSS zoom сторінки й діалогів 50–160 %, перебудовує розкладку і запам'ятовується; браузерний масштаб вимкнено в meta viewport
+let ZM=1;
+function setZ(z){ ZM=Math.round(Math.min(1.6,Math.max(0.5,z))*100)/100; for(const el of [$('#app'),$('#dlg')]) el.style.zoom=ZM===1?'':ZM; document.documentElement.style.setProperty('--z',ZM); localStorage.trk_zoom=ZM; }
+setZ(+localStorage.trk_zoom||(innerWidth<700?0.85:1));   // телефон: типово 85 %, щоб таблиці у вікнах влазили
+{ let pz=null; const dist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  addEventListener('touchstart',e=>{ if(e.touches.length===2) pz={d:dist(e),z:ZM}; },{passive:true});
+  addEventListener('touchmove',e=>{ if(pz&&e.touches.length===2){ e.preventDefault(); setZ(pz.z*dist(e)/pz.d); } },{passive:false});
+  addEventListener('touchend',e=>{ if(pz&&e.touches.length<2){ pz=null; if(ME&&!$('#app').hidden) render(); } });
+  addEventListener('gesturestart',e=>e.preventDefault());   // iOS Safari: свій щипок замість браузерного
+}
 boot();
 </script>
 </body></html>
