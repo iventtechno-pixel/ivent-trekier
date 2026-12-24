@@ -19,6 +19,9 @@ header .sp{flex:1}
 header select,header input{padding:4px 6px}
 .demo{background:#fff3c4;color:#5c4a00;padding:6px 12px}
 main{padding:10px}
+body.kp #app{display:flex;flex-direction:column}
+body.kp main,body:not(.kp) #kpf{display:none}
+#kpf{flex:1;border:0;width:100%;min-height:0}
 .wrap{overflow:auto;background:#fff;border:1px solid #d5dbe4;border-radius:8px;max-height:calc(100vh - 120px)}
 table.t{border-collapse:separate;border-spacing:0;width:100%}
 .t th,.t td{border-bottom:1px solid #e3e7ed;border-right:1px solid #eef1f5;padding:7px 8px;white-space:nowrap;text-align:center}
@@ -102,7 +105,7 @@ dialog form{overflow-x:auto}
   <input name="e" type="email" placeholder="Email" autocomplete="username" required>
   <input name="p" type="password" placeholder="Пароль" autocomplete="current-password" required>
   <button class="pri">Увійти</button><div class="err"></div></form>
-<div id="app" hidden><header id="hdr"></header><div id="demo" class="demo" hidden></div><main id="main"></main></div>
+<div id="app" hidden><header id="hdr"></header><div id="demo" class="demo" hidden></div><main id="main"></main><iframe id="kpf" title="КП і виробництво"></iframe></div>
 <input type="file" id="impf" accept=".xlsx,.xls" hidden>
 <dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
 <script>
@@ -256,7 +259,7 @@ const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); }
 
 // ---------- шапка ----------
 function render(){
-  const tabs=[['work','В роботі'],['arch','Архів'],...(isOff()?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування']]:[])], lst=['work','arch','trash'].includes(VIEW);
+  const tabs=[['work','В роботі'],['arch','Архів'],...(isOff()?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування'],['kp','КП і виробництво']]:[])], lst=['work','arch','trash'].includes(VIEW);
   $('#hdr').innerHTML=`<b>iVent · Статус замовлень</b>
     ${tabs.map(([k,n])=>`<button class="tab${VIEW===k?' on':''}" data-view="${k}">${n}</button>`).join('')}
     <span class="sp"></span>
@@ -267,18 +270,29 @@ function render(){
     ${VIEW==='work'||VIEW==='arch'?'<button id="exp" title="Список показаних зараз замовлень зі статусами">Список в Excel ↓</button>':''}
     ${canShip()&&VIEW==='work'&&ORD.some(allShipped)?`<button id="toArch" title="Перемістити в архів усі повністю відвантажені">Відвантажені → в архів (${ORD.filter(allShipped).length})</button>`:''}
     ${isOff()&&VIEW==='work'?'<button id="imp">Імпорт Excel</button><button class="pri" id="new">+ Замовлення</button>':''}
+    ${VIEW==='kp'?'<button class="pri" id="kpAdd" title="Створити замовлення з відкритої комерційної пропозиції">Додати КП у трекер</button>':''}
     ${ZM!==1?`<button id="z1" title="Масштаб (щипок двома пальцями). Натиснути — 100%">${Math.round(ZM*100)}%</button>`:''}
     <span>${esc(ME.name)}${ME.role==='office'?' (офіс)':mySt().length?' · '+esc(mySt().join(', ')):''}</span>
     ${DB.demo?'':'<button id="out">Вийти</button>'}`;
   const dm=$('#demo'); dm.hidden=!DB.demo;
   if(DB.demo) dm.innerHTML=`Демо-режим: дані лише в цьому браузері. Перевірити як:
     <select id="demoRole"><option value="">Офіс</option>${allStages().map(n=>`<option${ME.role!=='office'&&ME.stage===n?' selected':''}>${esc(n)}</option>`).join('')}</select>`;
-  ({work:renderWork,arch:renderArch,trash:renderTrash,rep:renderRep,set:renderSet})[VIEW]();
+  document.body.classList.toggle('kp',VIEW==='kp'); $('#app').style.height=VIEW==='kp'?100/ZM+'dvh':'';
+  ({work:renderWork,arch:renderArch,trash:renderTrash,rep:renderRep,set:renderSet,kp:renderKp})[VIEW]();
+}
+// програма iVent-КП (kp/index.html на тому ж сайті); вантажиться один раз і не скидається при перемиканні вкладок
+function renderKp(){ const f=$('#kpf'); if(!f.getAttribute('src')) f.src='kp/'; }
+async function kpAdd(){
+  const w=$('#kpf').contentWindow.document.getElementById('f-kp')?.contentWindow;
+  if(!w?.buildXlsx||w.document.getElementById('bXlsx0').disabled) return alert('Спершу відкрийте або складіть комерційну пропозицію');
+  const file=new File([await w.buildXlsx(false)],'КП '+w.document.getElementById('hNo').value);   // File цього вікна: буфер з iframe SheetJS не впізнає
+  VIEW='work'; render(); await importFile(file);
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-view]'); if(b){ VIEW=b.dataset.view; if(VIEW==='arch') ARCH=await DB.archive(); if(VIEW==='trash') TRASH=await DB.trash(); render(); return; }
   if(e.target.id==='new') return orderDlg(null);
   if(e.target.id==='imp') return $('#impf').click();
+  if(e.target.id==='kpAdd') return kpAdd().catch(x=>alert('Не вдалося передати КП: '+x.message));
   if(e.target.id==='z1'){ setZ(1); return render(); }
   if(e.target.id==='toArch'){ const L=ORD.filter(allShipped); if(confirm(`Перемістити в архів відвантажені замовлення (${L.length})?\n`+L.map(o=>`${o.no||'б/н'} · ${o.cust}`).join('\n'))) run(async()=>{ for(const o of L){ await DB.patch(o.id,['shipped'],lastShip(o)); await DB.addLog(o.id,'в архів'); } })(); return; }
   if(e.target.id==='exp') return run(()=>exportXlsx(shown(),VIEW==='arch'?'Архів':'В роботі'))();
