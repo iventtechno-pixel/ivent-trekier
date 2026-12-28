@@ -170,6 +170,7 @@ function supaDB(){
     async nos(pre){ const [a,b]=await Promise.all([sb.from('orders').select('no').like('no',pre+'-%'),sb.from('quotes').select('no').like('no',pre+'-%')]); return [...ok(a),...ok(b)].map(r=>r.no); },
     // КП (лише офіс). ver — updated_at, з яким запис відкрито: якщо його вже змінили, повертає null
     async quotes(del){ let q=sb.from('quotes').select('id,no,cust,info,updated_at,deleted'); q=del?q.not('deleted','is',null):q.is('deleted',null); return ok(await q.order('id',{ascending:false}).limit(1000)); },
+    async quoteRows(ids){ return ok(await sb.from('quotes').select('id,rows:d->rows').in('id',ids)); },
     async quote(id){ return ok(await sb.from('quotes').select('*').eq('id',id).single()); },
     async addQuote(q){ return ok(await sb.from('quotes').insert(q).select('id,updated_at').single()); },
     async saveQuote(id,q,ver){ let r=sb.from('quotes').update({...q,updated_at:new Date().toISOString()}).eq('id',id); if(ver) r=r.eq('updated_at',ver); return ok(await r.select('updated_at'))[0]?.updated_at||null; },
@@ -209,6 +210,7 @@ function localDB(){
     async load(){ const s=rd(); return {orders:s.orders.filter(o=>!o.shipped&&!o.deleted),settings:s.settings,profiles:[me]}; },
     async nos(pre){ const s=rd(); return [...s.orders,...s.quotes||[]].map(o=>o.no).filter(n=>n.startsWith(pre+'-')); },
     async quotes(del){ return (rd().quotes||[]).filter(q=>!q.deleted===!del).reverse(); },
+    async quoteRows(ids){ return rd().quotes.filter(q=>ids.includes(q.id)).map(q=>({id:q.id,rows:q.d.rows})); },
     async quote(id){ return rd().quotes.find(q=>q.id===+id); },
     async addQuote(q){ const s=rd(); q={...q,id:++s.n,updated_at:new Date().toISOString()}; (s.quotes||=[]).push(q); wr(s); return q; },
     async saveQuote(id,q,ver){ const s=rd(), o=s.quotes.find(x=>x.id===+id); if(ver&&o.updated_at!==ver) return null; Object.assign(o,q,{updated_at:new Date().toISOString()}); wr(s); return o.updated_at; },
@@ -315,7 +317,7 @@ async function reload(){
 const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); } await reload(); };
 
 // ---------- шапка ----------
-const VER='2.8';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
+const VER='3.0';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
 const TTL=document.title;
 function render(){
   const O=isOff(), tabs=[...(O?[['kp','КП']]:[]),['work','Замовлення'],['prod','Виробництво'],['arch','Архів'],...(O?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування']]:[])], lst=['work','arch','trash','kp'].includes(VIEW), fr=VIEW==='kped'||VIEW==='prod', nAck=toAck().length;
@@ -325,7 +327,7 @@ function render(){
     <span class="sp"></span>
     ${lst?`<input id="q" placeholder="Пошук: №, замовник" value="${esc(Q)}" size="16">
       <select id="cf" title="Контрагент"><option value="">Усі замовники</option>${[...new Set([CF,...({work:ORD,arch:ARCH,trash:TRASH,kp:QUO}[VIEW]||[]).map(o=>o.cust)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'uk')).map(c=>`<option${c===CF?' selected':''}>${esc(c)}</option>`).join('')}</select>
-      ${VIEW==='kp'?'':`<select id="kf"><option value="">Усі типи</option>${SET.types.map(t=>`<option value="${t.k}"${KF===t.k?' selected':''}>${esc(t.n)}</option>`).join('')}</select>`}`:''}
+      <select id="kf"><option value="">Усі типи</option>${SET.types.map(t=>`<option value="${t.k}"${KF===t.k?' selected':''}>${esc(t.n)}</option>`).join('')}</select>`:''}
     ${!isOff()&&mySt().length&&VIEW==='work'?`<label><input type="checkbox" id="mine"${MINE?' checked':''}> лише ${mySt().length>1?'мої дільниці':'«'+esc(mySt()[0])+'»'}</label>`:''}
     ${VIEW==='work'||VIEW==='arch'?'<button id="exp" title="Список показаних зараз замовлень зі статусами">Список в Excel ↓</button>':''}
     ${canShip()&&VIEW==='work'&&ORD.some(allShipped)?`<button id="toArch" title="Перемістити в архів усі повністю відвантажені">Відвантажені → в архів (${ORD.filter(allShipped).length})</button>`:''}
@@ -362,7 +364,7 @@ document.addEventListener('change',async e=>{
 // ---------- головна таблиця ----------
 function filt(list){
   const q=Q.trim().toLowerCase();
-  return list.filter(o=>(!KF||!o.kind||o.kind===KF)&&(!CF||o.cust===CF)&&(!q||(o.no+' '+o.cust+' '+(o.title||o.info?.obj||'')).toLowerCase().includes(q)));
+  return list.filter(o=>(!KF||(o.kind?[o.kind]:kpKinds(o)||[KF]).includes(KF))&&(!CF||o.cust===CF)&&(!q||(o.no+' '+o.cust+' '+(o.title||o.info?.obj||'')).toLowerCase().includes(q)));
 }
 // склад замовлення: позиції — табличкою (найменування · колір · кількість), позначки статусу — окремим рядком
 function what(o,short){
@@ -393,14 +395,14 @@ let SORT={k:'ship',dir:1};
 const SKEY={no:o=>o.no, cust:o=>o.cust.toLowerCase(), what:o=>typeOf(o.kind).n+' '+o.title, start:o=>o.start||'', ship:o=>o.ship||'', shipped:o=>o.shipped||'',
   mat:o=>o.d.mat||0, comp:o=>hasComp(o)?o.d.comp||0:-1, shp:o=>shFrac(o)};
 const sKey=(o,k)=>k.startsWith('st:')?(act(o).includes(k.slice(3))?stVal(o,k.slice(3)):-1):SKEY[k](o);
-function sortList(list){
-  const {k,dir}=SORT, emptyLast=v=>v===''||v==null;
-  return [...list].sort((a,b)=>{ const x=sKey(a,k), y=sKey(b,k);
+function sortList(list,S=SORT,sKeyOf=sKey){
+  const {k,dir}=S, emptyLast=v=>v===''||v==null;
+  return [...list].sort((a,b)=>{ const x=sKeyOf(a,k), y=sKeyOf(b,k);
     if(emptyLast(x)!==emptyLast(y)) return emptyLast(x)?1:-1;   // порожні дати — завжди внизу
     const c=typeof x==='number'?x-y:String(x).localeCompare(String(y),'uk',{numeric:true});
     return dir*c||String(a.no).localeCompare(String(b.no),'uk',{numeric:true}); });
 }
-const th=(k,n,cls='')=>`<th class="srt ${cls}" data-sort="${esc(k)}">${esc(n)}${SORT.k===k?(SORT.dir>0?' ▲':' ▼'):''}</th>`;
+const th=(k,n,cls='',S=SORT)=>`<th class="srt ${cls}" data-sort="${esc(k)}">${esc(n)}${S.k===k?(S.dir>0?' ▲':' ▼'):''}</th>`;
 // на телефоні (вузький екран) замість таблиці — картки: ті самі клітинки (data-o/data-s/data-m, клас ed), лише активні етапи з підписом
 const asCard=(h,lb)=>h.replace(/^\s*<td([^>]*)>/,(m,a)=>`<div data-cell${a}><small>${esc(lb)}</small>`).replace(/<\/td>\s*$/,'</div>');
 function table(list,arch){
@@ -445,6 +447,7 @@ function renderTrash(){
 $('#main').addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.matches('.tag[data-chg]')){ e.preventDefault(); e.target.click(); } });
 $('#main').addEventListener('click',e=>{
   const hs=e.target.closest('th[data-sort]');
+  if(hs&&VIEW==='kp'){ const k=hs.dataset.sort; KSORT=KSORT.k===k?{k,dir:-KSORT.dir}:{k,dir:1}; return renderKp(); }
   if(hs){ const k=hs.dataset.sort; SORT=SORT.k===k?{k,dir:-SORT.dir}:{k,dir:1}; return VIEW==='arch'?renderArch():renderWork(); }
   const td=e.target.closest('td,[data-cell],[data-open]'), byId=id=>[...ORD,...ARCH,...TRASH].find(o=>o.id==id), q=a=>e.target.closest(`[data-${a}]`);
   const now=()=>new Date().toISOString();
@@ -592,7 +595,7 @@ async function orderDlg(o,init){
     if(w.d.list){ w.d.list=w.d.list.filter(r=>r.n); w.d.area=+w.d.list.reduce((a,r)=>a+numv(r.S),0).toFixed(3); }
     if(o&&!lock) markChg(o,w.d,rowsOf(o),rowsOf(w));
     const rec={kind:w.kind,no:w.no.trim(),cust:w.cust.trim(),title:w.title.trim(),start:w.start||null,ship:w.ship||null,d:w.d};
-    if(o){ await DB.save(o.id,rec); await DB.addLog(o.id,'змінено замовлення'); }
+    if(o){ await DB.save(o.id,rec); await DB.addLog(o.id,'змінено замовлення'); await mailChg([[o,rec]]); }
     else{ const n=await DB.add(rec); await DB.addLog(n.id,'створено'); await mailNew([n]); }
   }, `${o?chgBtns(o)+'<button value="del" class="del left" formnovalidate>У кошик</button><button type="button" data-cp title="Нове замовлення з тими самими позиціями">Копіювати</button>'+XLB:''}<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">Зберегти</button>`);
   const box=f.querySelector('#of');
@@ -829,20 +832,33 @@ function groupRows(rows){
     else{ const x=g.items.find(i=>i.n===c.n&&i.o===c.o); if(x) x.q+=r.q; else g.items.push({n:c.n,o:c.o,q:r.q,done:{}}); } }
   return Object.values(G);
 }
-// ---------- лист цеху про нове замовлення ----------
+// ---------- листи цеху: нове замовлення і зміни ----------
 // Надсилає Google Apps Script (trekier/mail.gs) з Gmail; адреса отримувача — у скрипті, посилання на скрипт — SET.mail. Простий текст без цін, картинок і посилань, щоб не потрапляв у «Спам» і «Промоакції».
 const MAIL_RE=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
-function mailText(L,by){ const dd=s=>s?s.split('-').reverse().join('.'):'не вказано', o=L[0], ln=(k,v)=>v?k+': '+v+'\n':'', u=n=>String(n).replace('.',',');
+const mD=s=>s?s.split('-').reverse().join('.'):'не вказано', mN=n=>String(n).replace('.',','), mL=(k,v)=>v?k+': '+v+'\n':'';
+const mPos=o=>{ const R=rowsOf(o); return R.length?R:(o.d.items||[]).map(i=>({id:i.n+'|'+(i.o||''),n:i.n,s:'',q:+i.q||0,u:'шт',b:'',note:i.o||''})); };
+const mRow=r=>`${[r.n,r.s].filter(Boolean).join(' ')} — ${mN(r.q)} ${r.u}${r.b?', '+mN(r.b)+' мм':''}${[r.x?.t,r.note].filter(Boolean).map(x=>'; '+x).join('')}`;
+function mailText(L,by){ const o=L[0];
   return {subject:`Нове замовлення № ${o.no||'б/н'} — ${o.cust||'без замовника'}`,
-    text:`Нове замовлення на виробництво\n\n№: ${o.no||'б/н'}\nЗамовник: ${o.cust||'не вказано'}\nДата запуску в роботу: ${dd(o.start)}\nДата відвантаження: ${dd(o.ship)}\n${ln('Передав',by)}`+L.map(o=>{
-      const rows=rowsOf(o), P=rows.length?rows:(o.d.items||[]).map(i=>({n:i.n,q:i.q,u:'шт',note:i.o}));
-      return `\n${typeOf(o.kind).n}${o.title?' — '+o.title:''}\n${ln('Етапи',act(o).join(', '))}${ln('Площа',+o.d.area?u(o.d.area)+' м²':'')}${ln('Примітка',o.d.note)}Позицій: ${P.length}\n`
-        +P.map((r,i)=>`${i+1}. ${[r.n,r.s].filter(Boolean).join(' ')} — ${u(r.q)} ${r.u}${r.b?', '+u(r.b)+' мм':''}${[r.x?.t,r.note].filter(Boolean).map(x=>'; '+x).join('')}\n`).join(''); }).join('')}; }
+    text:`Нове замовлення на виробництво\n\n№: ${o.no||'б/н'}\nЗамовник: ${o.cust||'не вказано'}\nДата запуску в роботу: ${mD(o.start)}\nДата відвантаження: ${mD(o.ship)}\n${mL('Передав',by)}`+L.map(o=>{ const P=mPos(o);
+      return `\n${typeOf(o.kind).n}${o.title?' — '+o.title:''}\n${mL('Етапи',act(o).join(', '))}${mL('Площа',+o.d.area?mN(o.d.area)+' м²':'')}${mL('Примітка',o.d.note)}Позицій: ${P.length}\n`+P.map((r,i)=>`${i+1}. ${mRow(r)}\n`).join(''); }).join('')}; }
+// L=[[замовлення до змін, після]…]; null — нічого важливого для цеху не змінилося
+function mailChgText(L,by){ const o=L[0][1], H=[['№',o=>o.no||'б/н'],['Замовник',o=>o.cust||'не вказано'],['Дата запуску в роботу',o=>mD(o.start)],['Дата відвантаження',o=>mD(o.ship)]],
+    G=[['Етапи',o=>act(o).join(', ')],['Примітка',o=>o.d.note||'немає']], ch=(K,a,b)=>K.filter(([,f])=>f(a)!==f(b)), was=(f,a,b)=>f(a)!==f(b)?` (було: ${f(a)})`:'';
+  const P=L.map(([a,b])=>{ const D=rowDiff(mPos(a),mPos(b)), h=ch(G,a,b); if(!D.length&&!h.length) return '';
+    const part=(t,n,f)=>{ const X=D.filter(x=>x.t===t); return X.length?`${n}:\n`+X.map(x=>`- ${f(x)}\n`).join(''):''; };
+    return `\n${typeOf(b.kind).n}${b.title?' — '+b.title:''}\n${h.map(([k,f])=>`${k}: ${f(b)||'немає'}${was(f,a,b)}\n`).join('')}`+part('new','Додано',x=>mRow(x.r))+part('del','Видалено',x=>mRow(x.was))
+      +part('chg','Змінено',x=>mRow(x.r)+' ('+(RK.some(k=>String(x.was[k]??'')!==String(x.r[k]??''))?wasTxt(x.was,x.r):'змінено розміри виробу')+')'); }).join('');
+  if(!P&&!L.some(([a,b])=>ch(H,a,b).length)) return null;
+  return {subject:`Зміни в замовленні № ${o.no||'б/н'} — ${o.cust||'без замовника'}`,
+    text:`Замовлення змінено\n\n${H.map(([k,f])=>`${k}: ${f(o)}${was(f,L[0][0],o)}\n`).join('')}${mL('Змінив',by)}${P}${L.some(([,b])=>b.d.base)?'\nПерегляньте й підтвердьте зміни в програмі iVent, вкладка «Замовлення».\n':''}`}; }
 async function postMail(url,m){ const r=await fetch(url,{method:'POST',body:JSON.stringify(m)}), j=await r.json(); if(!j.ok) throw new Error(j.err||'скрипт не відповів'); }   // без заголовків: інакше браузер шле preflight, якого Apps Script не розуміє
-async function mailNew(L){ if(!L.length||!SET.mail) return; const m=mailText(L,ME.name); let st='';
+async function mailOut(m,ids,what){ if(!m||!SET.mail) return; let st='';
   while(!st) try{ await postMail(SET.mail,m); st='лист цеху надіслано'; }
-    catch(e){ if(!confirm(`Замовлення створено, але лист цеху не надіслано: ${e.message}\nСпробувати ще раз?`)) st='лист цеху НЕ надіслано'; }
-  for(const o of L) await DB.addLog(o.id,st); }
+    catch(e){ if(!confirm(`${what}, але лист цеху не надіслано: ${e.message}\nСпробувати ще раз?`)) st='лист цеху НЕ надіслано'; }
+  for(const id of ids) await DB.addLog(id,st); }
+const mailNew=L=>L.length&&mailOut(mailText(L,ME.name),L.map(o=>o.id),'Замовлення створено');
+const mailChg=L=>L.length&&mailOut(mailChgText(L,ME.name),L.map(x=>x[0].id),'Замовлення збережено');
 // ---------- зміни позицій ----------
 // d.rows — позиції з КП (без цін), d.base — якими вони були до змін, яких цех ще не врахував; d.ack={дільниця:{by,at}} — хто врахував.
 // Замовлення без КП: позиції — d.list (id сталий).
@@ -1013,7 +1029,7 @@ function renderSet(){
         <input data-p="${i}.vars.${k}.norm" data-k="norm" value="${esc(normTxt(v.norm))}" placeholder="1.5:0.77"><button type="button" data-a="rmV" data-i="${i}" data-k="${k}">×</button></div>`).join('')}
         <div><button type="button" data-a="addV" data-i="${i}">+ найменування</button></div></div>
       ${['duct','body','brk','other'].includes(t.k)?'':`<button type="button" class="del" data-a="rmT" data-i="${i}">Видалити тип</button>`}</fieldset>`).join('')}
-    <fieldset><legend>Лист цеху про нове замовлення</legend><p>Коли створюється замовлення, програма надсилає лист через Google-скрипт. Порожнє поле — листи не надсилаються.</p>
+    <fieldset><legend>Листи цеху про замовлення</legend><p>Коли замовлення створюється або змінюється, програма надсилає лист через Google-скрипт. Порожнє поле — листи не надсилаються.</p>
       <div class="row"><label class="fld" style="flex:1">Посилання на скрипт<input id="mailUrl" value="${esc(W.mail||'')}" placeholder="https://script.google.com/macros/s/…/exec"></label><button type="button" data-a="mailT">Надіслати пробний лист</button></div></fieldset>
     <p><button type="button" data-a="addT">+ тип замовлення</button> <button type="button" class="pri" data-a="save">Зберегти налаштування</button> <button type="button" data-a="reset">Скасувати зміни</button></p>
     ${DB.demo?'':`<fieldset><legend>Користувачі</legend><p>Нових людей додають у Supabase: Authentication → Users → Add user (email і пароль, галочка Auto Confirm). Тут — ім’я, роль і дільниці (можна кілька; для офісу не потрібні).</p>
@@ -1039,7 +1055,7 @@ $('#main').addEventListener('click',async e=>{
   syncSet(); const t=W.types[i];
   const badU=W.mail&&!MAIL_RE.test(W.mail)&&'Посилання на скрипт має виглядати так: https://script.google.com/macros/s/…/exec';
   if(a==='mailT'){ if(badU||!W.mail) return alert(badU||'Вставте посилання на скрипт'); b.disabled=true;
-    try{ await postMail(W.mail,{subject:'Пробний лист iVent',text:'Це пробний лист. Сюди надходитимуть повідомлення про нові замовлення.\n'}); alert('Пробний лист надіслано. Перевірте «Вхідні» і натисніть «Зберегти налаштування».'); }catch(e){ alert('Лист не надіслано: '+e.message); } b.disabled=false; return; }
+    try{ await postMail(W.mail,{subject:'Пробний лист iVent',text:'Це пробний лист. Сюди надходитимуть повідомлення про нові замовлення і зміни в них.\n'}); alert('Пробний лист надіслано. Перевірте «Вхідні» і натисніть «Зберегти налаштування».'); }catch(e){ alert('Лист не надіслано: '+e.message); } b.disabled=false; return; }
   if(a==='save'){ if(badU) return alert(badU); const bad=W.types.find(t=>!t.n||t.stages.some(s=>!s.n)); if(bad) return alert('Порожня назва типу або етапу');
     await run(()=>DB.saveSettings(W))(); W=null; return; }
   if(a==='addSt') t.stages.splice(Math.max(0,t.stages.findIndex(s=>s.n===DONE)),0,{n:'Новий етап',on:1});
@@ -1141,15 +1157,23 @@ async function shGet(){ const s=await DB.shared(); if(!s) return; if(!confirm('�
 const kpPage=()=>FR.kp||=(async()=>{ await prodPage(); return frLoad('kp'); })().catch(e=>{ FR.kp=null; throw e; });   // площу КП бере з виробництва
 const kpW=()=>$('#f-kp').contentWindow;
 let NOS=[];
-async function kpLoad(){ [QUO,LNK]=await Promise.all([DB.quotes(),DB.linked()]); }
+async function kpLoad(){ [QUO,LNK]=await Promise.all([DB.quotes(),DB.linked()]);
+  const old=QUO.filter(k=>!kpKinds(k)).map(k=>k.id);   // КП, збережені до версії 30: типи рахуємо з позицій, один раз за сеанс
+  for(let i=0;i<old.length;i+=50) for(const r of await DB.quoteRows(old.slice(i,i+50))) KT.set(r.id,kindsOf(r.rows||[])); }
+// типи замовлень, на які розкладеться КП: info.kt (пишеться при збереженні) або KT
+const KT=new Map(), kindsOf=rows=>[...new Set(rows.map(r=>classify({n:r.name||'',s:r.size||'',note:r.note||'',it:r.it,il:r.il}).kind))], kpKinds=k=>k.info?.kt||KT.get(k.id);
+const kpTypes=k=>(kpKinds(k)||[]).map(t=>typeOf(t).n).join(', ');
+let KSORT={k:'',dir:1};   // '' — новіші вгорі
+const KKEY={no:k=>k.no, date:k=>normDate(k.info.date)||'', cust:k=>k.cust.toLowerCase(), obj:k=>(k.info.obj||'').toLowerCase(), type:kpTypes, n:k=>+k.info.n||0, sum:k=>+k.info.sum||0,
+  st:k=>{ const L=LNK.filter(o=>o.qid===String(k.id)); return !L.length?0:L.every(o=>o.shipped)?3:L.some(o=>!o.shipped&&o.qh!==k.info.h)?1:2; }};
 const kpLocalOrd=()=>{ try{ const o=JSON.parse(localStorage.zam_order||'null'); return o&&!o.qid&&o.rows?.length?o:null; }catch(e){ return null; } };
 function kpStat(k){ const L=LNK.filter(o=>o.qid===String(k.id)); if(!L.length) return '<span class="mt">не передано</span>';
   if(L.every(o=>o.shipped)) return '<span class="tag ok">в архіві</span>'; return L.some(o=>!o.shipped&&o.qh!==k.info.h)?'<span class="tag chg">є неперенесені зміни</span>':'<span class="tag ok">у виробництві</span>'; }
-function renderKp(){ const L=filt(QUO), lo=kpLocalOrd(), nk=noKp().length;
+function renderKp(){ const hd=(k,n,c)=>th(k,n,c,KSORT), L=KSORT.k?sortList(filt(QUO),KSORT,(o,k)=>KKEY[k](o)):filt(QUO), lo=kpLocalOrd(), nk=noKp().length;
   $('#main').innerHTML=(lo?`<p class="note row"><span style="flex:1">У цьому браузері є КП № ${esc(lo.no||'б/н')} ${esc(lo.customer||'')} (позицій: ${lo.rows.length}), якого ще немає в базі.</span><button class="pri" data-kplocal>Додати в базу і відкрити</button></p>`:'')+
     (nk?`<p class="note row"><span style="flex:1">Замовлень без КП: <b>${nk}</b>. Їх додали напряму, тому змінити позиції через КП не можна.</span><button class="pri" data-kpall>Створити для них КП</button></p>`:'')+
-    (!L.length?'<div class="empty">Комерційних пропозицій ще немає. Натисніть «+ Нове КП» — там же можна відкрити файл Excel.</div>':`<div class="wrap"><table class="t"><thead><tr><th class="l">№</th><th>Дата</th><th class="l">Замовник</th><th class="l">Об’єкт</th><th>Позицій</th><th>Сума</th><th>Замовлення</th><th></th></tr></thead><tbody>
-    ${L.map(k=>`<tr><td class="l no" data-kpopen="${k.id}">${esc(k.no)||'б/н'}</td><td>${esc(k.info.date||'')}</td><td class="l">${esc(k.cust)}</td><td class="l">${esc(k.info.obj||'')}</td><td>${k.info.n||0}</td><td>${k.info.sum?k.info.sum.toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+esc(k.info.cur||''):'—'}</td><td>${kpStat(k)}</td>
+    (!L.length&&QUO.length?'<div class="empty">За цим пошуком і фільтрами нічого немає.</div>':!L.length?'<div class="empty">Комерційних пропозицій ще немає. Натисніть «+ Нове КП» — там же можна відкрити файл Excel.</div>':`<div class="wrap"><table class="t"><thead><tr>${hd('no','№','l')}${hd('date','Дата')}${hd('cust','Замовник','l')}${hd('obj','Об’єкт','l')}${hd('type','Тип','l')}${hd('n','Позицій')}${hd('sum','Сума')}${hd('st','Замовлення')}<th></th></tr></thead><tbody>
+    ${L.map(k=>`<tr><td class="l no" data-kpopen="${k.id}">${esc(k.no)||'б/н'}</td><td>${esc(k.info.date||'')}</td><td class="l">${esc(k.cust)}</td><td class="l">${esc(k.info.obj||'')}</td><td class="l">${esc(kpTypes(k))}</td><td>${k.info.n||0}</td><td>${k.info.sum?k.info.sum.toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+esc(k.info.cur||''):'—'}</td><td>${kpStat(k)}</td>
       <td><button data-kpopen="${k.id}">Відкрити</button> <button data-kpcopy="${k.id}">Копіювати</button> <button class="del" data-kpdel="${k.id}">У кошик</button></td></tr>`).join('')}</tbody></table></div>`); }
 // те, що йде в цех: позиції без цін і шапка; за цим відбитком видно неперенесені зміни
 const kpMeta=o=>({no:o.no||'',cust:o.customer||'',start:normDate(o.start)||null,ship:normDate(o.ship)||null});
@@ -1181,7 +1205,7 @@ async function kpMake(L){
     const was=d.rows||list?rowsOf({d}):(d.items||[]).map((r,i)=>({id:o.kind+'-'+i,n:r.n,s:'',u:'шт',q:r.q,b:'',S:'',note:r.o||'',x:{k:'own',n:r.n,s:'',p:{ph:''}}}));
     all.push(...was.map(r=>({...r,...it}))); return {o,d,was}; });
   const kp=w.ordFrom({no:o.no,cust:o.cust,start:o.start||'',ship:o.ship||''},all), G=groupRows(kpRowsOf(w,kp)), h=kpHash(w,kp);
-  const q=await DB.addQuote({no:o.no||'',cust:o.cust||'',info:{date:kp.date,obj:'',cur:kp.cur,n:kp.rows.length,sum:0,h},d:JSON.parse(JSON.stringify(kp))});
+  const q=await DB.addQuote({no:o.no||'',cust:o.cust||'',info:{date:kp.date,obj:'',cur:kp.cur,n:kp.rows.length,sum:0,h,kt:kindsOf(kp.rows)},d:JSON.parse(JSON.stringify(kp))});
   for(const {o,d,was} of P){ const ids=new Set(was.map(r=>r.id)), rows=G.flatMap(g=>g.rows).filter(r=>ids.has(r.id));
     // записане в КП іншими словами — не зміна для цеху: у неврахованих змінах міняємо й старі позиції
     if(d.base) d.base=d.base.map(b=>{ const i=was.findIndex(r=>r.id===b.id&&same(r,b)); return i<0?b:rows.find(r=>r.id===b.id)||b; });
@@ -1206,7 +1230,7 @@ async function kpFlush(){ const L=[...KQ.keys()]; L.forEach(o=>{ clearTimeout(KQ
 function kpLater(o,ms){ clearTimeout(KQ.get(o)); KQ.set(o,setTimeout(()=>{ KQ.delete(o); KCH=KCH.then(()=>kpPush(o)); },ms)); }
 async function kpPush(o){
   if(!o.dirty||!o.qid&&!o.rows.length&&!o.customer) return; const w=kpW(), mine=()=>w.getOrd()===o;
-  try{ o.dirty=false; const {qid,qver,dirty,...d}=JSON.parse(JSON.stringify(o)), rec={no:o.no||'',cust:o.customer||'',info:{date:o.date||'',obj:o.obj||'',cur:o.cur||'',n:o.rows.length,sum:+w.kpSum(o).toFixed(2),h:kpHash(w,o)},d};
+  try{ o.dirty=false; const {qid,qver,dirty,...d}=JSON.parse(JSON.stringify(o)), rec={no:o.no||'',cust:o.customer||'',info:{date:o.date||'',obj:o.obj||'',cur:o.cur||'',n:o.rows.length,sum:+w.kpSum(o).toFixed(2),h:kpHash(w,o),kt:kindsOf(o.rows)},d};
     if(!qid){ const r=await DB.addQuote(rec); o.qid=r.id; o.qver=r.updated_at; }
     else{ let v=await DB.saveQuote(qid,rec,qver);
       if(!v){ if(confirm(`КП № ${o.no} тим часом змінили на іншому комп’ютері.\nOK — відкрити ту версію, ваші останні зміни пропадуть.\nСкасувати — записати вашу версію.`)){ const r=await DB.quote(qid); if(mine()) w.openOrd({...r.d,qid,qver:r.updated_at,dirty:false}); return kSt('Відкрито новішу версію'); }
@@ -1236,12 +1260,12 @@ async function kpToOrder(){
     async f=>{ const top={no:m.no,cust:m.cust,start:f.start.value||null,ship:f.ship.value||null};
       if(top.start!==m.start||top.ship!==m.ship){ x.o.start=top.start||''; x.o.ship=top.ship||''; HOST.kpChanged(x.o); await kpFlush(); if(x.o.dirty) throw new Error('КП не збережено в базу, тому замовлення не змінено. Перевірте інтернет.'); kpW().openOrd(x.o); }
       const h=kpHash(x.w,x.o);
-      const born=[];
+      const born=[], chg=[];
       for(const g of G){ const fresh=g.old&&await DB.order(g.old.id), d=fresh?structuredClone(fresh.d):fromType(g.kind), before=fresh?.d.rows;
         putGroup(d,g); d.rows=g.rows; d.qid=x.o.qid; d.qh=h; if(before) markChg(fresh,d,before,g.rows);
-        if(fresh){ await DB.save(fresh.id,{...top,d}); await DB.addLog(fresh.id,before?`зміни з КП: ${rowDiff(before,g.rows).length}`:'прив’язано до КП'); }
+        if(fresh){ await DB.save(fresh.id,{...top,d}); if(before) chg.push([fresh,{...fresh,...top,d}]); await DB.addLog(fresh.id,before?`зміни з КП: ${rowDiff(before,g.rows).length}`:'прив’язано до КП'); }
         else{ const n=await DB.add({kind:g.kind,title:'',...top,d}); await DB.addLog(n.id,'створено з КП'); born.push(n); } }
-      KL=await DB.byQuote(x.o.qid); await mailNew(born); }, `<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">${live.length?'Перенести':'Створити'}</button>`);
+      KL=await DB.byQuote(x.o.qid); await mailNew(born); await mailChg(chg); }, `<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">${live.length?'Перенести':'Створити'}</button>`);
 }
 window.HOST={ orderBook:async(m,rows,sk)=>(await kpPage()).orderBook(m,rows,sk), rowDiff, workChanged, shPut, shGet, shShow:()=>PROD().shInfo(SHV),
   kpNo(){ const pre=today().slice(2).replace(/-/g,''), n=pre+'-'+(Math.max(0,...NOS.map(x=>+x.split('-')[1]||0))+1); NOS.push(n); return n; },
