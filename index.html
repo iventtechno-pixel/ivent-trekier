@@ -75,6 +75,9 @@ dialog menu .left{margin-right:auto}
 .rows{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .row input[type=number]{width:90px}
+.row[data-li],.row[data-it]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,160px) 48px 76px 62px 88px auto auto}
+.row[data-it]{grid-template-columns:minmax(0,1fr) minmax(0,170px) 80px auto auto}
+.rows .row[data-li]>*,.rows .row[data-it]>*{min-width:0;width:100%;box-sizing:border-box}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{display:flex;align-items:center;gap:4px;border:1px solid #b9c2cf;border-radius:16px;padding:3px 10px;background:#fff}
 .chip.off{background:#f1f2f4;color:#9aa3ae;text-decoration:line-through}
@@ -85,7 +88,7 @@ legend{font-weight:600}
 #login{max-width:340px;margin:12vh auto;background:#fff;padding:24px;border-radius:10px;box-shadow:0 4px 20px #0002;display:flex;flex-direction:column;gap:10px}
 .err{color:#b3261e;min-height:1.2em}
 body.drag main{outline:3px dashed #1f4e79;outline-offset:-6px}
-dialog:has(.qt){max-width:min(920px,96vw)}
+dialog:has(.qt),dialog:has([data-li]){max-width:min(920px,96vw)}
 .qt th,.qt td.l{white-space:normal}.qt tr.ok td{background:#e6f6ea;color:#176a3a}.qt tr.wait td{color:#9aa3ae}.qt td small{color:#5d6878}
 .hist{max-height:240px}.hist table{margin-top:4px}.qt input{width:70px}
 .hist button{padding:1px 8px;margin-left:6px;font-size:12px}
@@ -109,6 +112,11 @@ dialog form{overflow-x:auto}
   .qt th,.qt td{padding:5px 4px;font-size:12px} .qt .mh{display:none} .qt input{width:56px}
   dialog menu button{flex:1 1 auto;padding:10px}
   .grid{grid-template-columns:1fr 1fr}
+  /* позиція у два рядки: найменування й кнопки зверху, решта — знизу */
+  .row[data-li]{grid-template-columns:2fr 1fr 1.3fr 1fr 1.3fr;padding-bottom:8px;border-bottom:1px solid #e3e7ed}
+  .row[data-it]{grid-template-columns:minmax(0,1fr) 90px 44px 44px;padding-bottom:8px;border-bottom:1px solid #e3e7ed}
+  .row[data-li]>[name=n]{grid-area:1/1/2/4} .row[data-it]>[name=n]{grid-area:1/1/2/3}
+  .row>[data-a^=cp],.row>[data-a^=rm]{grid-row:1}
 }
 </style></head>
 <body>
@@ -607,12 +615,12 @@ async function orderDlg(o,init){
       <div class="chips">${w.d.stages.map((s,k)=>`<label class="chip${s.on?'':' off'}"><input type="checkbox" data-st="${k}"${s.on?' checked':''}>${esc(s.n)}</label>`).join('')}
         <span class="row"><input id="newSt" placeholder="новий етап" size="12" list="stl"><datalist id="stl">${allStages().map(n=>`<option>${esc(n)}</option>`).join('')}</datalist><button type="button" data-a="addSt">Додати</button></span></div>
       ${w.d.qid?'<p class="mt">Позиції цього замовлення змінюються в КП: відкрийте КП і натисніть «Перенести зміни».</p>':w.d.mode==='qty'?`<div class="fld" style="margin-top:8px">Позиції</div><div class="rows">${w.d.items.map((i,k)=>`<div class="row" data-it="${k}">
-          <input name="n" value="${esc(i.n)}" list="vl" placeholder="Найменування" style="flex:1;min-width:160px">
+          <input name="n" value="${esc(i.n)}" list="vl" placeholder="Найменування">
           <select name="o"><option value=""></option>${[...new Set([...t.opts,...(i.o?[i.o]:[])])].map(x=>`<option${x===i.o?' selected':''}>${esc(x)}</option>`).join('')}</select>
           <input type="number" name="q" min="0" value="${i.q||''}" placeholder="шт"><button type="button" data-a="cpIt" data-k="${k}" title="Копіювати позицію">⧉</button><button type="button" data-a="rmIt" data-k="${k}" title="Видалити позицію">×</button></div>`).join('')}</div>
         <datalist id="vl">${t.vars.map(v=>`<option>${esc(v.n)}</option>`).join('')}</datalist><button type="button" data-a="addIt">+ позиція</button>`
       :w.d.list?.length||w.kind==='duct'?`<div class="fld" style="margin-top:8px">Позиції (${(w.d.list||[]).length}): найменування, розмір, од., к-сть, товщина мм, площа м²</div><div class="rows">${(w.d.list||[]).map((r,k)=>`<div class="row" data-li="${k}">
-          <input name="n" value="${esc(r.n)}" placeholder="Найменування" style="flex:1;min-width:140px"><input name="s" value="${esc(r.s)}" placeholder="Розмір" size="10"><input name="u" value="${esc(r.u||'шт')}" size="3">
+          <input name="n" value="${esc(r.n)}" placeholder="Найменування"><input name="s" value="${esc(r.s)}" placeholder="Розмір" size="10"><input name="u" value="${esc(r.u||'шт')}" size="3">
           <input type="number" name="q" min="0" step="any" value="${numv(r.q)||''}" placeholder="к-сть"><input type="number" name="b" min="0" step="any" value="${numv(r.b)||''}" placeholder="мм" title="Товщина металу, мм"><input type="number" name="S" min="0" step="any" value="${numv(r.S)||''}" placeholder="м²" title="Площа, м²">
           <button type="button" data-a="cpLi" data-k="${k}" title="Копіювати позицію">⧉</button><button type="button" data-a="rmLi" data-k="${k}" title="Видалити позицію">×</button></div>`).join('')}</div>
         <button type="button" data-a="addLi">+ позиція</button>`:''}`;
