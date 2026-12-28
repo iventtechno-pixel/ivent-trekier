@@ -16,7 +16,7 @@ header b{font-size:16px;margin-right:8px}
 header .tab{background:transparent;color:#cfe0f1;border:0;border-bottom:3px solid transparent;border-radius:0}
 header .tab.on{color:#fff;border-bottom-color:#fff}
 header .sp{flex:1}
-header select,header input{padding:4px 6px}
+header select,header input{padding:4px 6px}header select{max-width:200px;text-overflow:ellipsis}
 .demo{background:#fff3c4;color:#5c4a00;padding:6px 12px}
 main{padding:10px}
 body.fr #app{display:flex;flex-direction:column}
@@ -317,7 +317,7 @@ async function reload(){
 const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); } await reload(); };
 
 // ---------- шапка ----------
-const VER='3.0';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
+const VER='3.1';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
 const TTL=document.title;
 function render(){
   const O=isOff(), tabs=[...(O?[['kp','КП']]:[]),['work','Замовлення'],['prod','Виробництво'],['arch','Архів'],...(O?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування']]:[])], lst=['work','arch','trash','kp'].includes(VIEW), fr=VIEW==='kped'||VIEW==='prod', nAck=toAck().length;
