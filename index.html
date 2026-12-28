@@ -315,7 +315,7 @@ async function reload(){
 const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); } await reload(); };
 
 // ---------- шапка ----------
-const VER='2.7';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
+const VER='2.8';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
 const TTL=document.title;
 function render(){
   const O=isOff(), tabs=[...(O?[['kp','КП']]:[]),['work','Замовлення'],['prod','Виробництво'],['arch','Архів'],...(O?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування']]:[])], lst=['work','arch','trash','kp'].includes(VIEW), fr=VIEW==='kped'||VIEW==='prod', nAck=toAck().length;
@@ -593,7 +593,7 @@ async function orderDlg(o,init){
     if(o&&!lock) markChg(o,w.d,rowsOf(o),rowsOf(w));
     const rec={kind:w.kind,no:w.no.trim(),cust:w.cust.trim(),title:w.title.trim(),start:w.start||null,ship:w.ship||null,d:w.d};
     if(o){ await DB.save(o.id,rec); await DB.addLog(o.id,'змінено замовлення'); }
-    else{ const n=await DB.add(rec); await DB.addLog(n.id,'створено'); }
+    else{ const n=await DB.add(rec); await DB.addLog(n.id,'створено'); await mailNew([n]); }
   }, `${o?chgBtns(o)+'<button value="del" class="del left" formnovalidate>У кошик</button><button type="button" data-cp title="Нове замовлення з тими самими позиціями">Копіювати</button>'+XLB:''}<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">Зберегти</button>`);
   const box=f.querySelector('#of');
   if(o) bindDlg(f,o);
@@ -829,6 +829,20 @@ function groupRows(rows){
     else{ const x=g.items.find(i=>i.n===c.n&&i.o===c.o); if(x) x.q+=r.q; else g.items.push({n:c.n,o:c.o,q:r.q,done:{}}); } }
   return Object.values(G);
 }
+// ---------- лист цеху про нове замовлення ----------
+// Надсилає Google Apps Script (trekier/mail.gs) з Gmail; адреса отримувача — у скрипті, посилання на скрипт — SET.mail. Простий текст без цін, картинок і посилань, щоб не потрапляв у «Спам» і «Промоакції».
+const MAIL_RE=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+function mailText(L,by){ const dd=s=>s?s.split('-').reverse().join('.'):'не вказано', o=L[0], ln=(k,v)=>v?k+': '+v+'\n':'', u=n=>String(n).replace('.',',');
+  return {subject:`Нове замовлення № ${o.no||'б/н'} — ${o.cust||'без замовника'}`,
+    text:`Нове замовлення на виробництво\n\n№: ${o.no||'б/н'}\nЗамовник: ${o.cust||'не вказано'}\nДата запуску в роботу: ${dd(o.start)}\nДата відвантаження: ${dd(o.ship)}\n${ln('Передав',by)}`+L.map(o=>{
+      const rows=rowsOf(o), P=rows.length?rows:(o.d.items||[]).map(i=>({n:i.n,q:i.q,u:'шт',note:i.o}));
+      return `\n${typeOf(o.kind).n}${o.title?' — '+o.title:''}\n${ln('Етапи',act(o).join(', '))}${ln('Площа',+o.d.area?u(o.d.area)+' м²':'')}${ln('Примітка',o.d.note)}Позицій: ${P.length}\n`
+        +P.map((r,i)=>`${i+1}. ${[r.n,r.s].filter(Boolean).join(' ')} — ${u(r.q)} ${r.u}${r.b?', '+u(r.b)+' мм':''}${[r.x?.t,r.note].filter(Boolean).map(x=>'; '+x).join('')}\n`).join(''); }).join('')}; }
+async function postMail(url,m){ const r=await fetch(url,{method:'POST',body:JSON.stringify(m)}), j=await r.json(); if(!j.ok) throw new Error(j.err||'скрипт не відповів'); }   // без заголовків: інакше браузер шле preflight, якого Apps Script не розуміє
+async function mailNew(L){ if(!L.length||!SET.mail) return; const m=mailText(L,ME.name); let st='';
+  while(!st) try{ await postMail(SET.mail,m); st='лист цеху надіслано'; }
+    catch(e){ if(!confirm(`Замовлення створено, але лист цеху не надіслано: ${e.message}\nСпробувати ще раз?`)) st='лист цеху НЕ надіслано'; }
+  for(const o of L) await DB.addLog(o.id,st); }
 // ---------- зміни позицій ----------
 // d.rows — позиції з КП (без цін), d.base — якими вони були до змін, яких цех ще не врахував; d.ack={дільниця:{by,at}} — хто врахував.
 // Замовлення без КП: позиції — d.list (id сталий).
@@ -999,6 +1013,8 @@ function renderSet(){
         <input data-p="${i}.vars.${k}.norm" data-k="norm" value="${esc(normTxt(v.norm))}" placeholder="1.5:0.77"><button type="button" data-a="rmV" data-i="${i}" data-k="${k}">×</button></div>`).join('')}
         <div><button type="button" data-a="addV" data-i="${i}">+ найменування</button></div></div>
       ${['duct','body','brk','other'].includes(t.k)?'':`<button type="button" class="del" data-a="rmT" data-i="${i}">Видалити тип</button>`}</fieldset>`).join('')}
+    <fieldset><legend>Лист цеху про нове замовлення</legend><p>Коли створюється замовлення, програма надсилає лист через Google-скрипт. Порожнє поле — листи не надсилаються.</p>
+      <div class="row"><label class="fld" style="flex:1">Посилання на скрипт<input id="mailUrl" value="${esc(W.mail||'')}" placeholder="https://script.google.com/macros/s/…/exec"></label><button type="button" data-a="mailT">Надіслати пробний лист</button></div></fieldset>
     <p><button type="button" data-a="addT">+ тип замовлення</button> <button type="button" class="pri" data-a="save">Зберегти налаштування</button> <button type="button" data-a="reset">Скасувати зміни</button></p>
     ${DB.demo?'':`<fieldset><legend>Користувачі</legend><p>Нових людей додають у Supabase: Authentication → Users → Add user (email і пароль, галочка Auto Confirm). Тут — ім’я, роль і дільниці (можна кілька; для офісу не потрібні).</p>
       <div class="rows">${PROF.map(p=>`<div class="row" data-u="${p.id}"><input name="name" value="${esc(p.name)}">
@@ -1006,7 +1022,7 @@ function renderSet(){
         <span class="chips" data-stages>${[...new Set([...st,...stList(p.stage)])].map(n=>`<label class="chip"><input type="checkbox" value="${esc(n)}"${stList(p.stage).includes(n)?' checked':''}>${esc(n)}</label>`).join('')}</span>
         <button type="button" data-a="saveU">Зберегти</button></div>`).join('')}</div></fieldset>`}`;
 }
-function syncSet(){
+function syncSet(){ W.mail=$('#mailUrl').value.trim();
   for(const el of $('#main').querySelectorAll('[data-p]')){
     const p=el.dataset.p.split('.'), last=p.pop(); let o=W.types; for(const k of p) o=o[k];
     const k=el.dataset.k;
@@ -1021,7 +1037,10 @@ $('#main').addEventListener('click',async e=>{
   if(a==='saveU'){ const r=b.closest('[data-u]'); return run(()=>DB.saveProfile({id:r.dataset.u,name:r.querySelector('[name=name]').value.trim(),role:r.querySelector('[name=role]').value,stage:[...r.querySelectorAll('[data-stages] input:checked')].map(i=>i.value).join(', ')}))(); }
   if(a==='reset'){ W=null; return renderSet(); }
   syncSet(); const t=W.types[i];
-  if(a==='save'){ const bad=W.types.find(t=>!t.n||t.stages.some(s=>!s.n)); if(bad) return alert('Порожня назва типу або етапу');
+  const badU=W.mail&&!MAIL_RE.test(W.mail)&&'Посилання на скрипт має виглядати так: https://script.google.com/macros/s/…/exec';
+  if(a==='mailT'){ if(badU||!W.mail) return alert(badU||'Вставте посилання на скрипт'); b.disabled=true;
+    try{ await postMail(W.mail,{subject:'Пробний лист iVent',text:'Це пробний лист. Сюди надходитимуть повідомлення про нові замовлення.\n'}); alert('Пробний лист надіслано. Перевірте «Вхідні» і натисніть «Зберегти налаштування».'); }catch(e){ alert('Лист не надіслано: '+e.message); } b.disabled=false; return; }
+  if(a==='save'){ if(badU) return alert(badU); const bad=W.types.find(t=>!t.n||t.stages.some(s=>!s.n)); if(bad) return alert('Порожня назва типу або етапу');
     await run(()=>DB.saveSettings(W))(); W=null; return; }
   if(a==='addSt') t.stages.splice(Math.max(0,t.stages.findIndex(s=>s.n===DONE)),0,{n:'Новий етап',on:1});
   if(a==='rmSt') t.stages.splice(k,1);
@@ -1217,11 +1236,12 @@ async function kpToOrder(){
     async f=>{ const top={no:m.no,cust:m.cust,start:f.start.value||null,ship:f.ship.value||null};
       if(top.start!==m.start||top.ship!==m.ship){ x.o.start=top.start||''; x.o.ship=top.ship||''; HOST.kpChanged(x.o); await kpFlush(); if(x.o.dirty) throw new Error('КП не збережено в базу, тому замовлення не змінено. Перевірте інтернет.'); kpW().openOrd(x.o); }
       const h=kpHash(x.w,x.o);
+      const born=[];
       for(const g of G){ const fresh=g.old&&await DB.order(g.old.id), d=fresh?structuredClone(fresh.d):fromType(g.kind), before=fresh?.d.rows;
         putGroup(d,g); d.rows=g.rows; d.qid=x.o.qid; d.qh=h; if(before) markChg(fresh,d,before,g.rows);
         if(fresh){ await DB.save(fresh.id,{...top,d}); await DB.addLog(fresh.id,before?`зміни з КП: ${rowDiff(before,g.rows).length}`:'прив’язано до КП'); }
-        else{ const n=await DB.add({kind:g.kind,title:'',...top,d}); await DB.addLog(n.id,'створено з КП'); } }
-      KL=await DB.byQuote(x.o.qid); }, `<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">${live.length?'Перенести':'Створити'}</button>`);
+        else{ const n=await DB.add({kind:g.kind,title:'',...top,d}); await DB.addLog(n.id,'створено з КП'); born.push(n); } }
+      KL=await DB.byQuote(x.o.qid); await mailNew(born); }, `<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">${live.length?'Перенести':'Створити'}</button>`);
 }
 window.HOST={ orderBook:async(m,rows,sk)=>(await kpPage()).orderBook(m,rows,sk), rowDiff, workChanged, shPut, shGet, shShow:()=>PROD().shInfo(SHV),
   kpNo(){ const pre=today().slice(2).replace(/-/g,''), n=pre+'-'+(Math.max(0,...NOS.map(x=>+x.split('-')[1]||0))+1); NOS.push(n); return n; },
