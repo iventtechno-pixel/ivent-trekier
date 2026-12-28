@@ -56,6 +56,7 @@ table.t{border-collapse:separate;border-spacing:0;width:100%}
 .t td.no{cursor:pointer;color:#1f4e79;font-weight:600;text-decoration:underline dotted}
 .t td.what{white-space:normal;min-width:200px;text-align:left}
 .t td.what small{color:#5d6878}
+.wb{display:flex;align-items:center;gap:8px}.wb>div{flex:1;min-width:0}.wb>button{flex:none;white-space:nowrap}
 .t td.na{background:repeating-linear-gradient(45deg,#f1f2f4,#f1f2f4 5px,#e6e8eb 5px,#e6e8eb 10px);color:#9aa3ae}
 .t td.st{min-width:70px;font-weight:600}
 .t td.ed{cursor:pointer}
@@ -317,7 +318,7 @@ async function reload(){
 const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); } await reload(); };
 
 // ---------- шапка ----------
-const VER='3.1';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
+const VER='3.2';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
 const TTL=document.title;
 function render(){
   const O=isOff(), tabs=[...(O?[['kp','КП']]:[]),['work','Замовлення'],['prod','Виробництво'],['arch','Архів'],...(O?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування']]:[])], lst=['work','arch','trash','kp'].includes(VIEW), fr=VIEW==='kped'||VIEW==='prod', nAck=toAck().length;
@@ -409,18 +410,18 @@ function table(list,arch){
   const C=usedCols(list), t=today(), soon=addD(t,2);
   list=sortList(list);
   if(!list.length) return `<div class="empty">${arch?'Архів порожній':'Немає замовлень'}</div>`;
-  const pb=o=>!arch&&canCut(o)?` <button data-prod="${o.id}" title="Відкрити позиції в розгортках і розкрої">Розкрій →</button>`:'';
+  const wb=o=>!arch&&canCut(o)?`<div class="wb"><div>${what(o)}</div><button data-prod="${o.id}" title="Відкрити позиції в розгортках і розкрої">Розкрій →</button></div>`:what(o);
   const R=list.map(o=>{
     const late=!arch&&o.ship&&o.ship<t&&!isDone(o), sn=!arch&&!late&&o.ship&&o.ship<=soon&&!isDone(o), fs=!arch&&allShipped(o);
     const mc=k=>`<td class="m${o.d[k]||0}${arch?'':' ed mt'}" data-o="${o.id}" data-m="${k}">${MAT[o.d[k]||0]}</td>`;
     const last=arch?`${fmtD(o.shipped)}${isOff()?` <button data-unship="${o.id}">Повернути</button> <button class="del" data-trash="${o.id}">У кошик</button>`:''}`
       :canShip()?(fs?`<b style="color:#176a3a">Відвантажено</b> <button data-toarch="${o.id}" title="Перемістити в архів">В архів</button>`:`<button data-ship="${o.id}"${shipLeft(o)?' class="pri"':''}>Відвантажити</button>`):'';
     const cls=fs?'shp':late?'late':sn?'soon':'';
-    const row=`<tr class="${cls}"><td class="l no" data-open="${o.id}">${esc(o.no)||'б/н'}</td><td class="l">${esc(o.cust)}</td><td class="what">${what(o)}${pb(o)}</td>
+    const row=`<tr class="${cls}"><td class="l no" data-open="${o.id}">${esc(o.no)||'б/н'}</td><td class="l">${esc(o.cust)}</td><td class="what">${wb(o)}</td>
         <td>${fmtD(o.start)}</td><td class="${late?'late-d':''}">${fmtD(o.ship)}</td>${mc('mat')}${hasComp(o)?mc('comp'):'<td class="na" title="Комплектуючих немає">—</td>'}
         ${C.map(n=>cell(o,n,arch)).join('')}${shCell(o)}${arch||canShip()?`<td>${last}</td>`:''}</tr>`;
     const card=`<div class="card ${cls}"><div class="ch"><span class="no" data-open="${o.id}">${esc(o.no)||'б/н'}</span><b>${esc(o.cust)}</b><span class="sp"></span>
-        <span class="${late?'late-d':''}">${o.ship?'відвантаж. '+fmtD(o.ship):''}</span></div><div class="cw">${what(o)}${pb(o)}</div>
+        <span class="${late?'late-d':''}">${o.ship?'відвантаж. '+fmtD(o.ship):''}</span></div><div class="cw">${wb(o)}</div>
       <div class="cg">${asCard(mc('mat'),'Метал')}${hasComp(o)?asCard(mc('comp'),'Комплект.'):''}${act(o).map(n=>asCard(cell(o,n,arch),n)).join('')}${asCard(shCell(o),'Відвантажено')}</div>
       ${last?`<div class="cl">${last}</div>`:''}</div>`;
     return {row,card};
