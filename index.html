@@ -247,13 +247,18 @@ const stList=v=>String(v||'').split(',').map(x=>x.trim()).filter(Boolean);   // 
 const mySt=()=>stList(ME.stage);
 const hasComp=o=>{ const t=typeOf(o.kind); return t.comp??!['duct','brk'].includes(t.k); };  // повітроводи й кронштейни — лише метал
 const typeOf=k=>SET.types.find(t=>t.k===k)||{n:k,stages:[],vars:[],opts:[]};
-const act=o=>o.d.stages.filter(s=>s.on).map(s=>s.n);
+const act=o=>o.d.stages.filter(s=>s.on&&(!sIt(o).length||sIt(o).some(i=>inSt(i,s.n)))).map(s=>s.n);
+// повітроводи роблять без лазера — в етапі «Розкрій» їх немає; СНВ (з рулону) немає і в «Рубці» — лише «Збірка» й «Готово»
+const inSt=(i,n)=>!(/^розкрій$/i.test(n)&&isDuct(i)||/^рубка$/i.test(n)&&isSnv(i));
 // облік — у штуках по кожній позиції: i.done={етап:шт}. Відмітка етапу старого зразка (marks[етап].p, %) діє для позицій, де штук ще не вводили.
 const r3=v=>+(+v).toFixed(3);
 function dn(o,k,n){ const i=sIt(o)[k], q=numv(i.q), v=i.done?.[n]; if(v!=null) return Math.min(+v||0,q); const p=o.d.mode==='qty'?0:o.d.marks?.[n]?.p||0; return p>=100?q:Math.floor(q*p/100); }
 const qSum=o=>r3(sIt(o).reduce((a,i)=>a+numv(i.q),0));
-const dSum=(o,n)=>r3(sIt(o).reduce((a,_,k)=>a+dn(o,k,n),0));
-function stVal(o,n){ const q=qSum(o); return q?dSum(o,n)/q:(o.d.marks?.[n]?.p||0)/100; }
+function stVal(o,n){ if(!qSum(o)) return (o.d.marks?.[n]?.p||0)/100; let a=0,q=0; sIt(o).forEach((i,k)=>{ if(inSt(i,n)){ a+=dn(o,k,n); q+=numv(i.q); } }); return q?r3(a)/r3(q):1; }
+// «зроблено/усього» — окремо для кожної одиниці: метри СНВ не додаються до штук
+const uOf=i=>isM(i.u||'')?'м':/^(м2|м²|кв)/i.test(i.u||'')?'м²':'шт';
+function cnt(o,f,n){ const G={}; sIt(o).forEach((i,k)=>{ if(n&&!inSt(i,n)) return; const g=G[uOf(i)]||=[0,0]; g[0]+=f(k); g[1]+=numv(i.q); });
+  const E=Object.entries(G); return E.map(([u,[a,b]])=>`${r3(a)}/${r3(b)}${E.length>1||u!=='шт'?' '+u:''}`); }
 // перед зміною позицій: відмітки старого зразка → штуки, щоб нові чи збільшені позиції не стали одразу «готовими»
 function fixDone(d){ if(d.mode!=='qty') (d.list||[]).forEach((r,k)=>{ const v={}; for(const n in d.marks||{}) v[n]=dn({d},k,n); r.done={...v,...r.done}; }); }
 const noDone=d=>Object.fromEntries(Object.keys(d.marks||{}).map(n=>[n,0]));
@@ -318,7 +323,7 @@ async function reload(){
 const run=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ alert(e.message); } await reload(); };
 
 // ---------- шапка ----------
-const VER='3.2';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
+const VER='3.3';   // підставляє tests/pack.js з назви файлу: iVent_26.html → 2.6
 const TTL=document.title;
 function render(){
   const O=isOff(), tabs=[...(O?[['kp','КП']]:[]),['work','Замовлення'],['prod','Виробництво'],['arch','Архів'],...(O?[['trash','Кошик'],['rep','Звіт'],['set','Налаштування']]:[])], lst=['work','arch','trash','kp'].includes(VIEW), fr=VIEW==='kped'||VIEW==='prod', nAck=toAck().length;
@@ -375,19 +380,19 @@ function what(o,short){
   const cn=chgFor(o), bd=(cn.length?`<span class="tag chg"${short?'':` role="button" tabindex="0" data-chg="${o.id}" title="Показати зміни"`}>⚠ Зміни: ${cntTxt(cn)}${short?'':isOff()?' — цех ще не підтвердив':' — переглянути'}</span>`:'')+(dv>0&&dv<1?'<span class="tag">частково готове</span>':'')+(sf>0&&sf<1?'<span class="tag">частково відвантажено</span>':'')+(allShipped(o)?'<span class="tag ok">✓ відвантажено</span>':'');
   return `<b>${esc(t.n)}</b> <small class="mt">${esc(mOf(o).toLowerCase())}</small>${o.title?' · '+esc(o.title):''}${bd?`<div class="tags">${bd}</div>`:''}
     ${its.length?`<div class="its">${its.map(i=>`<span>${esc(i.n)}</span><span class="c">${esc(i.o||'')}</span><b>${+i.q||0} шт</b>`).join('')}</div>`:''}
-    ${ls?`<div class="sub">${ls}</div>`:''}${o.d.note?`<div class="sub">${esc(o.d.note)}</div>`:''}`;
+    ${ls?`<div class="sub">${ls}</div>`:''}${oNote(o)?`<div class="sub">${esc(oNote(o))}</div>`:''}`;
 }
 function shCell(o){
   const v=shFrac(o), cls=v>=1?'full':v>0?'part':'zero', L=ships(o);
-  const txt=qSum(o)?`${r3(sIt(o).reduce((a,_,k)=>a+shQ(o,k),0))}/${qSum(o)}`:v>=1?'✓':v>0?'частково':'·';
+  const txt=qSum(o)?cnt(o,k=>shQ(o,k)).join('<br>'):v>=1?'✓':v>0?'частково':'·';
   return `<td class="st ${cls}" title="${esc(L.map(x=>fmtD(x.at)).join(', '))}">${txt}${v>0&&v<1?`<div class="bar"><i style="width:${v*100}%"></i></div>`:''}</td>`;
 }
 function cell(o,n,arch){
   const s=o.d.stages.find(x=>x.n===n);
-  if(!s||!s.on) return `<td class="na" title="Етап не потрібен">—</td>`;
+  if(!s||!act(o).includes(n)) return `<td class="na" title="Етап не потрібен">—</td>`;
   const v=stVal(o,n), ed=!arch&&(isOff()||mySt().includes(n))?' ed':'', cls=v>=1?'full':v>0?'part':'zero';
   let txt, tip='';
-  if(qSum(o)) txt=`${dSum(o,n)}/${qSum(o)}`;
+  if(qSum(o)) txt=cnt(o,k=>dn(o,k,n),n).join('<br>');
   else{ const m=o.d.marks[n]; txt=v>=1?'✓':v>0?'в роботі':'·'; if(m) tip=`${m.by}, ${fmtT(m.at)}`; }
   return `<td class="st ${cls}${ed}" data-o="${o.id}" data-s="${esc(n)}" title="${esc(tip)}">${txt}${v>0&&v<1?`<div class="bar"><i style="width:${v*100}%"></i></div>`:''}</td>`;
 }
@@ -496,24 +501,24 @@ function markDlg(o,n){
 }
 // етап у штуках: видно, скільки вже пройшло етап і скільки з них відвантажено; вводиться нова партія (+), підсумок рахується сам
 function qtyDlg(o,n){
-  const a=act(o), prev=a[a.indexOf(n)-1], it=sIt(o), frac=k=>!Number.isInteger(numv(it[k].q));
-  const cur=k=>dn(o,k,n), lim=k=>prev?dn(o,k,prev):numv(it[k].q);
+  const a=act(o), it=sIt(o), K=[...it.keys()].filter(k=>inSt(it[k],n)), pv=k=>a.slice(0,a.indexOf(n)).filter(x=>inSt(it[k],x)).at(-1), prev=[...new Set(K.map(pv))].filter(Boolean).map(x=>`«${x}»`).join(' / '), frac=k=>uOf(it[k])!=='шт'||!Number.isInteger(numv(it[k].q));
+  const cur=k=>dn(o,k,n), lim=k=>pv(k)?dn(o,k,pv(k)):numv(it[k].q);
   const add=k=>{ const v=numv(f['q'+k].value); return frac(k)?r3(v):Math.round(v); }, res=k=>{ const c=cur(k), v=add(k); return v?r3(Math.max(0,Math.min(c+v,Math.max(lim(k),c)))):c; };
-  const f=dlg(head(o,0,1)+`<p>Етап <b>${esc(n)}</b>: у колонці «Нова партія» — скільки штук додається зараз${prev?` (не більше, ніж пройшли «${esc(prev)}»)`:''}. Виправити помилку — від’ємне число.</p>
-    <table class="t qt"><tr><th class="l">Позиція</th><th class="mh">Замовлено</th>${prev?`<th>Пройшли «${esc(prev)}»</th>`:''}<th>Вже пройшли етап</th><th class="mh">З них відвантажено</th><th>Нова партія</th><th>Стане</th></tr>
-    ${it.map((i,k)=>{ const c=cur(k), q=numv(i.q), fr=r3(Math.max(0,lim(k)-c));
-      return `<tr class="${q&&c>=q?'ok':''}"><td class="l">${esc(i.n)}${i.s?' <b>'+esc(i.s)+'</b>':''}${i.o?' <small>'+esc(i.o)+'</small>':''}</td><td class="mh">${q}${i.u&&!/^шт/.test(i.u)?' '+esc(i.u):''}</td>${prev?`<td>${lim(k)}</td>`:''}<td><b>${c}</b></td><td class="mh">${r3(shQ(o,k))||'—'}</td>
+  const f=dlg(head(o,0,1)+`<p>Етап <b>${esc(n)}</b>: у колонці «Нова партія» — скільки додається зараз (СНВ — у метрах)${prev?`, не більше, ніж пройшли ${esc(prev)}`:''}. Виправити помилку — від’ємне число.</p>
+    <table class="t qt"><tr><th class="l">Позиція</th><th class="mh">Замовлено</th>${prev?`<th>Пройшли ${esc(prev)}</th>`:''}<th>Вже пройшли етап</th><th class="mh">З них відвантажено</th><th>Нова партія</th><th>Стане</th></tr>
+    ${K.map(k=>{ const i=it[k], c=cur(k), q=numv(i.q), fr=r3(Math.max(0,lim(k)-c));
+      return `<tr class="${q&&c>=q?'ok':''}"><td class="l">${esc(i.n)}${i.s?' <b>'+esc(i.s)+'</b>':''}${i.o?' <small>'+esc(i.o)+'</small>':''}${noteSm(o,i)}</td><td class="mh">${q}${i.u&&!/^шт/.test(i.u)?' '+esc(i.u):''}</td>${prev?`<td>${lim(k)}</td>`:''}<td><b>${c}</b></td><td class="mh">${r3(shQ(o,k))||'—'}</td>
         <td><span class="row" style="flex-wrap:nowrap"><input type="number" name="q${k}" min="${-c}" max="${fr}" step="${frac(k)?'any':1}" value="0" aria-label="Нова партія: ${esc(i.n)} ${esc(i.s||'')}">${fr?`<button type="button" data-all="${fr}">+${fr}</button>`:''}</span></td><td data-res="${k}">${c}</td></tr>`; }).join('')}</table>
     <p class="row"><b style="flex:1" id="qSumT"></b><button type="button" data-fill="1">Усі, що залишились</button><button type="button" data-fill="0">Очистити</button></p>`,
-    async()=>{ const v={}; it.forEach((_,k)=>{ if(add(k)&&res(k)!==cur(k)) v[k]=res(k); }); if(Object.keys(v).length) await DB.patch(o.id,['done',n],v); });
-  const upd=()=>{ let t=0; it.forEach((_,k)=>{ const v=res(k); t+=v; f.querySelector(`[data-res="${k}"]`).textContent=v; }); f.querySelector('#qSumT').textContent=`Стане: ${r3(t)} з ${qSum(o)}`; };
+    async()=>{ const v={}; K.forEach(k=>{ if(add(k)&&res(k)!==cur(k)) v[k]=res(k); }); if(Object.keys(v).length) await DB.patch(o.id,['done',n],v); });
+  const upd=()=>{ K.forEach(k=>f.querySelector(`[data-res="${k}"]`).textContent=res(k)); f.querySelector('#qSumT').textContent='Стане: '+cnt(o,res,n).join('; '); };
   f.oninput=upd;
   f.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{ b.previousElementSibling.value=b.dataset.all; upd(); });
-  f.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{ it.forEach((_,k)=>f['q'+k].value=0); if(+b.dataset.fill) f.querySelectorAll('[data-all]').forEach(x=>x.previousElementSibling.value=x.dataset.all); upd(); });
+  f.querySelectorAll('[data-fill]').forEach(b=>b.onclick=()=>{ K.forEach(k=>f['q'+k].value=0); if(+b.dataset.fill) f.querySelectorAll('[data-all]').forEach(x=>x.previousElementSibling.value=x.dataset.all); upd(); });
   upd();
 }
 // історія відвантажень з кнопкою «Лист ↓» (Excel для друку й клієнта) — у діалогах відвантаження, замовлення й перегляду
-const shTxt=(o,x)=>x.all?'усе':x.q?sIt(o).map((i,k)=>+x.q[k]?`${i.n}${i.s?' '+i.s:''}${i.o?' '+i.o:''} × ${x.q[k]}`:'').filter(Boolean).join('; '):x.p>=100?'усе':'частину замовлення';
+const shTxt=(o,x)=>x.all?'усе':x.q?sIt(o).map((i,k)=>+x.q[k]?`${i.n}${i.s?' '+i.s:''}${i.o?' '+i.o:''} × ${x.q[k]}${uOf(i)==='шт'?'':' '+uOf(i)}`:'').filter(Boolean).join('; '):x.p>=100?'усе':'частину замовлення';
 const histHtml=o=>{ const L=ships(o); return L.length?`<div class="log hist"><b>Історія відвантажень</b><table class="t qt"><tr><th>№</th><th>Дата</th><th class="l">Що відвантажено</th><th class="l">Примітка</th><th class="l">Хто</th><th></th></tr>
   ${L.map((x,k)=>`<tr><td>${esc(o.no)}/${k+1}</td><td>${fmtD(x.at)}</td><td class="l">${esc(shTxt(o,x)).split('; ').join('<br>')}</td><td class="l">${esc(x.note||'')}</td><td class="l">${esc(x.by||'')}</td><td><button type="button" data-sl="${k}" title="Лист відвантаження для друку">Лист ↓</button></td></tr>`).join('')}</table></div>`:''; };
 // кнопки діалогу: Excel, листи відвантаження, копія замовлення
@@ -531,7 +536,7 @@ function shipDlg(o){
   // таблиця: що замовлено, готово, вже відвантажено, скільки лишилось; поле — лише там, де є готове невідвантажене
   const rows=it.map((i,k)=>{ const q=numv(i.q), sh=r3(shQ(o,k)), lf=left(k);
     const st=sh>=q-1e-6?'ok':lf>0?'':'wait';
-    return `<tr class="${st}"><td class="l">${esc(i.n)}${i.s?' <b>'+esc(i.s)+'</b>':''}${i.o?' <small>'+esc(i.o)+'</small>':''}</td><td class="mh">${q}</td><td>${rdQ(o,k)}</td><td>${sh||'—'}</td><td>${r3(q-sh)||'—'}</td>
+    return `<tr class="${st}"><td class="l">${esc(i.n)}${i.s?' <b>'+esc(i.s)+'</b>':''}${i.o?' <small>'+esc(i.o)+'</small>':''}${noteSm(o,i)}</td><td class="mh">${q}${uOf(i)==='шт'?'':' '+uOf(i)}</td><td>${rdQ(o,k)}</td><td>${sh||'—'}</td><td>${r3(q-sh)||'—'}</td>
       <td>${st==='ok'?'✓ усе відвантажено<input type="hidden" name="q'+k+'" value="0">':st==='wait'?'чекає виготовлення<input type="hidden" name="q'+k+'" value="0">'
         :`<span class="row" style="flex-wrap:nowrap"><input type="number" name="q${k}" data-max="${lf}" data-rdy="${rdy(k)}" min="0" max="${lf}" step="any" value="${rdy(k)}"><button type="button" data-all="${lf}" title="Усе, що залишилось">${lf}</button></span>`}</td></tr>`; }).join('');
   const body=byq?`<table class="t qt"><tr><th class="l">Позиція</th><th class="mh">Замовлено</th><th>Готово</th><th>Вже відвантажено</th><th>Залишилось відвантажити</th><th>Відвантажуємо зараз</th></tr>${rows}</table>
@@ -586,10 +591,10 @@ function rmAt(d,key,k){ d[key].splice(k,1);
 async function orderDlg(o,init){
   const w=o?structuredClone(o):init||{kind:SET.types[0].k,no:await nextNo(),cust:'',title:'',start:today(),ship:'',d:null};
   if(!w.d) w.d=fromType(w.kind);
-  if(o) fixDone(w.d);
+  if(o){ fixDone(w.d); if(w.d.rows) snvM(w.d); }
   (w.d.list||[]).forEach((r,k)=>r.id||='L'+k);   // сталі коди позицій: за ними видно зміни
   const lock=!!o&&(!!w.d.qid||w.kind==='duct'&&w.d.mode!=='qty'), dis=lock?' disabled':'';   // позиції й шапку міняють лише в КП, щоб замовлення і КП не розійшлись
-  const f=dlg(`<h3>${o?'Замовлення '+esc(o.no):init?'Копія замовлення':'Нове замовлення'}</h3>${lock?`<p class="note row"><span style="flex:1">${w.d.qid?'Позиції, №, замовник і дати змінюються лише в КП. Після змін натисніть там «Перенести зміни в замовлення».':'Замовлення створено без КП. Позиції, №, замовник і дати змінюються лише в КП — створіть його з цього замовлення.'}</span><button type="button" class="pri" data-tokp>${w.d.qid?'Змінити в КП':'Створити КП і змінити'}</button></p>`:''}${o&&rowsOf(o).length&&(lock||chgFor(o).length)?posHtml(o):''}<div id="of"></div>${o?histHtml(o)+await logHtml(o.id):''}`, async(f,rv)=>{
+  const f=dlg(`<h3>${o?'Замовлення '+esc(o.no):init?'Копія замовлення':'Нове замовлення'}</h3>${lock?`<p class="note row"><span style="flex:1">${w.d.qid?'Позиції, №, замовник і дати змінюються лише в КП. Після змін натисніть там «Перенести зміни в замовлення».':'Замовлення створено без КП. Позиції, №, замовник і дати змінюються лише в КП — створіть його з цього замовлення.'}</span><button type="button" class="pri" data-tokp>${w.d.qid?'Змінити в КП':'Створити КП і змінити'}</button></p>`:''}${o&&rowsOf(o).length&&(lock||chgFor(o).length)?posHtml(o):''}${o&&w.d.obj?`<p class="sub">Примітка з КП: <b>${esc(w.d.obj)}</b></p>`:''}<div id="of"></div>${o?histHtml(o)+await logHtml(o.id):''}`, async(f,rv)=>{
     sync();
     if(rv==='del'){ if(!confirm('Перемістити замовлення в кошик? Звідти його можна повернути.')) return; await DB.save(o.id,{deleted:new Date().toISOString()}); return DB.addLog(o.id,'у кошик'); }
     if(w.d.mode==='qty') w.d.items=w.d.items.filter(i=>i.n&&+i.q>0);
@@ -782,15 +787,15 @@ async function exportXlsx(list,name){
   if(!list.length) throw new Error('Немає замовлень для експорту');
   await loadX();
   const C=usedCols(list), st=(o,n)=>{ const s=o.d.stages.find(x=>x.n===n); if(!s||!s.on) return '—';
-    if(qSum(o)) return `${dSum(o,n)}/${qSum(o)}`; const p=o.d.marks[n]?.p||0; return p>=100?'✓':p?'в роботі':''; };
+    if(qSum(o)) return cnt(o,k=>dn(o,k,n),n).join('; '); const p=o.d.marks[n]?.p||0; return p>=100?'✓':p?'в роботі':''; };
   const A=[['№','Замовник','Тип','Позиції','Запуск','Відвантаження','Метал','Комплектуючі',...C,'Відвантажено','Примітка']];
   for(const o of list) A.push([o.no,o.cust,typeOf(o.kind).n+(o.title?' · '+o.title:''),
     o.d.mode==='qty'?o.d.items.map(i=>`${i.n}${i.o?' '+i.o:''} × ${+i.q||0}`).join('; '):o.d.list?.length?`${o.d.list.length} поз.`:'',
-    fmtD(o.start),fmtD(o.ship),MAT[o.d.mat||0],hasComp(o)?MAT[o.d.comp||0]:'—',...C.map(n=>st(o,n)),fmtD(o.shipped),o.d.note||'']);
+    fmtD(o.start),fmtD(o.ship),MAT[o.d.mat||0],hasComp(o)?MAT[o.d.comp||0]:'—',...C.map(n=>st(o,n)),fmtD(o.shipped),oNote(o)]);
   const P=[['№ замовлення','Замовник','Тип','Найменування','Колір / матеріал','Розмір','Кількість','Площа, м²',...C]];
   for(const o of list){
     for(const i of o.d.mode==='qty'?o.d.items:[]) P.push([o.no,o.cust,typeOf(o.kind).n,i.n,i.o,'',+i.q||0,'',...C.map(n=>act(o).includes(n)?(+i.done?.[n]||0):'—')]);
-    if(o.d.mode!=='qty') (o.d.list||[]).forEach((r,k)=>P.push([o.no,o.cust,typeOf(o.kind).n,r.n,'',r.s,r.q,r.S||'',...C.map(n=>act(o).includes(n)?dn(o,k,n):'—')]));
+    if(o.d.mode!=='qty') (o.d.list||[]).forEach((r,k)=>P.push([o.no,o.cust,typeOf(o.kind).n,r.n,'',r.s,r.q,r.S||'',...C.map(n=>act(o).includes(n)&&inSt(r,n)?dn(o,k,n):'—')]));
   }
   const wb=XLSX.utils.book_new(), sh=(rows,w)=>{ const s=XLSX.utils.aoa_to_sheet(rows); s['!cols']=rows[0].map((_,i)=>({wch:w[i]||12})); s['!autofilter']={ref:s['!ref']}; return s; };
   XLSX.utils.book_append_sheet(wb,sh(A,[12,22,24,40,10,13,10,12]),'Замовлення');
@@ -812,6 +817,25 @@ function normDate(v){
 const isM=u=>/^м\.?$|^пог|^м\.?п/i.test(String(u).trim());
 function cutParts(q,L){ if(!(q>0&&L>0)) return null; const n=Math.floor(q/(L/1000)+1e-6), rest=Math.round((q-n*L/1000)*1000), out=[];
   if(n) out.push({L,n}); if(rest>1) out.push({L:rest,n:1}); return out.length?out:null; }
+const isDuct=r=>/^\s*(повітр|воздух|труба|труби)/i.test(r.n||''), isSnv=r=>isDuct(r)&&/(^|[^а-яіїєґ])снв|спірал|спирал/i.test(r.n+' '+(r.note||''));
+// ланка повітроводу, мм: з КП, з розміру «L=2 м», з примітки «по 2 м», інакше СНВ 2000, решта 1250
+function ductL(r){ const m=String(r.s||'').match(/L\s*=\s*(\d+(?:[.,]\d+)?)\s*(мм|м)?/i)||String(r.note||'').match(/по\s*(\d+(?:[.,]\d+)?)\s*(мм|м)(?![а-яіїє])/i);
+  return +r.L||(m?numv(m[1])*(m[2]==='м'||!m[2]&&numv(m[1])<20?1000:1):0)||(isSnv(r)?2000:1250); }
+// СНВ — завжди в метрах, навіть якщо в КП кількість у штуках ланок
+const mq=r=>isSnv(r)&&/^шт/i.test(r.u||'шт')?{q:+(numv(r.q)*ductL(r)/1000).toFixed(3),u:'м'}:{q:r.q,u:r.u};
+const cutTxt=r=>{ if(!isDuct(r)) return ''; const L=ductL(r), P=isM(r.u)?cutParts(numv(r.q),L):/^шт/i.test(r.u||'шт')&&(r.L||isSnv(r))?[{n:numv(r.q),L}]:null; return P?'Нарізка: '+P.map(c=>`${c.n} шт × ${String(+(c.L/1000).toFixed(3)).replace('.',',')} м`).join(', '):''; };
+const noteTxt=r=>[cutTxt(r),r.x?.t,r.note].filter(Boolean).join('; ');   // усе, що цеху треба знати про позицію: нарізка, змінені розміри, примітка з КП
+const oNote=o=>[o.d.obj,o.d.note].filter(Boolean).join('; ');   // d.obj — «Об’єкт / примітка» з КП, d.note — примітка замовлення
+// примітка під назвою у вікнах етапу й відвантаження; рядок списку «код:N» — ланка позиції «код»
+const noteSm=(o,i)=>{ const r=i.id&&(o.d.rows||[]).find(r=>r.id===i.id)||i.id&&(o.d.rows||[]).find(r=>r.id===i.id.replace(/:\d+$/,'')), t=r?(r.id===i.id?noteTxt(r):[r.x?.t,r.note].filter(Boolean).join('; ')):i.note||''; return t?`<br><small>${esc(t)}</small>`:''; };
+// раніше СНВ рахували штуками ланок («Ø150, L=2 м» — 7 шт): переводить у метри разом з відмітками й відвантаженням
+function snvM(d){ if(d.mode==='qty'||!d.list) return; const R=new Map((d.rows||[]).map(r=>[r.id,r])), out=[], at={}, to=[];
+  d.list.forEach((r,k)=>{ const id=String(r.id||'').replace(/:\d+$/,''), src=R.get(id); if(!isSnv({n:r.n,note:src?.note||r.note})||!/^шт/i.test(r.u||'шт')){ to[k]=[out.push(r)-1,1]; return; }
+    const m=ductL({...(src?.L?{L:src.L}:{}),...r,L:/L\s*=/i.test(r.s||'')?0:src?.L,note:src?.note||r.note})/1000, x={...r,...(id?{id}:{}),s:src?.s||String(r.s||'').replace(/,?\s*L\s*=.*$/i,''),u:'м',q:r3(numv(r.q)*m),done:Object.fromEntries(Object.entries(r.done||{}).map(([n,v])=>[n,r3(v*m)]))};
+    const j=id?at[id]:undefined; if(j===undefined){ to[k]=[out.push(x)-1,m]; if(id) at[id]=to[k][0]; return; }
+    const y=out[j]; to[k]=[j,m]; y.q=r3(y.q+x.q); y.S=r3(numv(y.S)+numv(x.S)); for(const n of new Set([...Object.keys(y.done),...Object.keys(x.done)])) y.done[n]=r3((y.done[n]||0)+(x.done[n]||0)); });
+  for(const s of d.ships||[]) if(s.q){ const q={}; for(const [k,v] of Object.entries(s.q)) if(to[k]) q[to[k][0]]=r3((q[to[k][0]]||0)+v*to[k][1]); s.q=q; }
+  d.list=out; }
 // рядок → {kind, n, o} для корпусів і кронштейнів, інакше kind 'duct'
 function classify(r){
   if(r.it) return {kind:r.it,list:!!r.il,n:String(r.n||'').trim(),o:String(r.note||'').trim()};   // позиція замовлення, створеного без КП: тип відомий, назву й колір не вгадувати
@@ -827,7 +851,8 @@ function groupRows(rows){
   for(const r of rows){ r.id||=code(r); const c=classify(r), g=G[c.kind]||={kind:c.kind,items:[],list:[],rows:[]};
     const list=c.kind==='duct'&&!r.it||c.list;
     g.rows.push({id:r.id,n:r.n,s:r.s,u:r.u,q:r.q,b:r.b||'',S:r.S,note:r.note||'',...(r.L?{L:r.L}:{}),...(r.x?{x:r.x}:{}),...(r.it?{it:r.it,...(r.il?{il:1}:{})}:{})});   // L — ланка повітроводу, мм; x — розміри з вікна позиції КП, яких немає в тексті
-    if(list&&r.cut){ const tot=r.cut.reduce((a,c)=>a+c.n*c.L,0);   // окремий рядок на кожну довжину ланки, площа — пропорційно довжині
+    if(list&&isSnv(r)) g.list.push({id:r.id,b:r.b||'',note:r.note||'',n:r.n,s:r.s,S:r.S,...mq(r)});
+    else if(list&&r.cut){ const tot=r.cut.reduce((a,c)=>a+c.n*c.L,0);   // окремий рядок на кожну довжину ланки, площа — пропорційно довжині
       r.cut.forEach((c,k)=>g.list.push({id:r.id+':'+k,b:r.b||'',n:r.n,s:`${r.s}, L=${+(c.L/1000).toFixed(3)} м`,q:c.n,S:+(r.S*c.n*c.L/tot).toFixed(3),u:'шт'})); }
     else if(list) g.list.push({id:r.id,b:r.b||'',note:r.note||'',n:r.n,s:r.s,q:r.q,S:r.S,u:r.u});
     else{ const x=g.items.find(i=>i.n===c.n&&i.o===c.o); if(x) x.q+=r.q; else g.items.push({n:c.n,o:c.o,q:r.q,done:{}}); } }
@@ -838,14 +863,14 @@ function groupRows(rows){
 const MAIL_RE=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const mD=s=>s?s.split('-').reverse().join('.'):'не вказано', mN=n=>String(n).replace('.',','), mL=(k,v)=>v?k+': '+v+'\n':'';
 const mPos=o=>{ const R=rowsOf(o); return R.length?R:(o.d.items||[]).map(i=>({id:i.n+'|'+(i.o||''),n:i.n,s:'',q:+i.q||0,u:'шт',b:'',note:i.o||''})); };
-const mRow=r=>`${[r.n,r.s].filter(Boolean).join(' ')} — ${mN(r.q)} ${r.u}${r.b?', '+mN(r.b)+' мм':''}${[r.x?.t,r.note].filter(Boolean).map(x=>'; '+x).join('')}`;
+const mRow=r=>`${[r.n,r.s].filter(Boolean).join(' ')} — ${mN(mq(r).q)} ${mq(r).u}${r.b?', '+mN(r.b)+' мм':''}${noteTxt(r)?'; '+noteTxt(r):''}`;
 function mailText(L,by){ const o=L[0];
   return {subject:`Нове замовлення № ${o.no||'б/н'} — ${o.cust||'без замовника'}`,
     text:`Нове замовлення на виробництво\n\n№: ${o.no||'б/н'}\nЗамовник: ${o.cust||'не вказано'}\nДата запуску в роботу: ${mD(o.start)}\nДата відвантаження: ${mD(o.ship)}\n${mL('Передав',by)}`+L.map(o=>{ const P=mPos(o);
-      return `\n${typeOf(o.kind).n}${o.title?' — '+o.title:''}\n${mL('Етапи',act(o).join(', '))}${mL('Площа',+o.d.area?mN(o.d.area)+' м²':'')}${mL('Примітка',o.d.note)}Позицій: ${P.length}\n`+P.map((r,i)=>`${i+1}. ${mRow(r)}\n`).join(''); }).join('')}; }
+      return `\n${typeOf(o.kind).n}${o.title?' — '+o.title:''}\n${mL('Етапи',act(o).join(', '))}${mL('Площа',+o.d.area?mN(o.d.area)+' м²':'')}${mL('Примітка',oNote(o))}Позицій: ${P.length}\n`+P.map((r,i)=>`${i+1}. ${mRow(r)}\n`).join(''); }).join('')}; }
 // L=[[замовлення до змін, після]…]; null — нічого важливого для цеху не змінилося
 function mailChgText(L,by){ const o=L[0][1], H=[['№',o=>o.no||'б/н'],['Замовник',o=>o.cust||'не вказано'],['Дата запуску в роботу',o=>mD(o.start)],['Дата відвантаження',o=>mD(o.ship)]],
-    G=[['Етапи',o=>act(o).join(', ')],['Примітка',o=>o.d.note||'немає']], ch=(K,a,b)=>K.filter(([,f])=>f(a)!==f(b)), was=(f,a,b)=>f(a)!==f(b)?` (було: ${f(a)})`:'';
+    G=[['Етапи',o=>act(o).join(', ')],['Примітка',o=>oNote(o)||'немає']], ch=(K,a,b)=>K.filter(([,f])=>f(a)!==f(b)), was=(f,a,b)=>f(a)!==f(b)?` (було: ${f(a)})`:'';
   const P=L.map(([a,b])=>{ const D=rowDiff(mPos(a),mPos(b)), h=ch(G,a,b); if(!D.length&&!h.length) return '';
     const part=(t,n,f)=>{ const X=D.filter(x=>x.t===t); return X.length?`${n}:\n`+X.map(x=>`- ${f(x)}\n`).join(''):''; };
     return `\n${typeOf(b.kind).n}${b.title?' — '+b.title:''}\n${h.map(([k,f])=>`${k}: ${f(b)||'немає'}${was(f,a,b)}\n`).join('')}`+part('new','Додано',x=>mRow(x.r))+part('del','Видалено',x=>mRow(x.was))
@@ -897,7 +922,8 @@ async function ackChg(o){ const at=new Date().toISOString(), L=myAck(o);
   for(const n of L) await DB.patch(o.id,['ack',n],{by:ME.name,at}); }
 // нові позиції в замовлення: відмітки етапів і відвантаження лишаються при своїх позиціях
 function putGroup(d,g){
-  const duct=d.mode!=='qty', key=duct?'list':'items', old=d[key]||[], fresh=duct?g.list:g.items, used=new Set(), res=[], to={}, sent=k=>(d.ships||[]).reduce((a,x)=>a+(+x.q?.[k]||0),0); fixDone(d);
+  fixDone(d); snvM(d);
+  const duct=d.mode!=='qty', key=duct?'list':'items', old=d[key]||[], fresh=duct?g.list:g.items, used=new Set(), res=[], to={}, sent=k=>(d.ships||[]).reduce((a,x)=>a+(+x.q?.[k]||0),0);
   old.forEach((r,k)=>{ const n=duct&&r.id&&fresh.find(x=>!used.has(x)&&x.id===r.id)||fresh.find(x=>!used.has(x)&&(duct?r.id&&!/^L\d+$/.test(r.id)?false:x.n===r.n&&x.s===r.s:x.n===r.n&&x.o===r.o));
     if(n){ used.add(n); to[k]=res.push({...n,done:r.done||{}})-1; } else if(sent(k)) to[k]=res.push({...r,q:sent(k)})-1; });   // видалене, але вже відвантажене — лишається в історії
   res.push(...fresh.filter(x=>!used.has(x)).map(x=>duct?{...x,done:noDone(d)}:x)); d[key]=res;
@@ -907,7 +933,7 @@ function putGroup(d,g){
 const dT={chg:'змінено',new:'додано',del:'видалено'}, wasTxt=(w,r)=>'було: '+RK.filter(k=>String(w[k]??'')!==String(r[k]??'')).map(k=>k==='b'?(w.b||'—')+' мм':k==='q'?w.q+' '+w.u:k==='note'?'примітка «'+(w.note||'')+'»':w[k]).join(', ');
 const posRows=(rows,D,only)=>{ const M=new Map(D.map(x=>[(x.r||x.was).id,x]));
   return [...rows.map((r,i)=>[r,i+1]),...D.filter(x=>x.t==='del').map(x=>[x.was,'—'])].filter(([r])=>!only||M.has(r.id)).map(([r,i])=>{ const x=M.get(r.id);
-    return `<tr class="${x?x.t:''}"><td>${i}</td><td class="l">${esc(r.n)}${x?.t==='chg'?`<small>${esc(wasTxt(x.was,r))}</small>`:x?.t==='new'?'<small>додано</small>':x?.t==='del'?'<small>видалено</small>':''}</td><td>${esc(r.s)}</td><td>${esc(r.q)} ${esc(r.u)}</td><td>${esc(r.b||'—')}</td><td class="l">${phImg(r)}${esc([r.x?.t,r.note].filter(Boolean).join('; '))}</td></tr>`; }).join(''); };
+    return `<tr class="${x?x.t:''}"><td>${i}</td><td class="l">${esc(r.n)}${x?.t==='chg'?`<small>${esc(wasTxt(x.was,r))}</small>`:x?.t==='new'?'<small>додано</small>':x?.t==='del'?'<small>видалено</small>':''}</td><td>${esc(r.s)}</td><td>${esc(mq(r).q)} ${esc(mq(r).u)}</td><td>${esc(r.b||'—')}</td><td class="l">${phImg(r)}${esc(noteTxt(r))}</td></tr>`; }).join(''); };
 const posTable=(rows,D,only)=>`<div class="wrap" style="max-height:45vh"><table class="t pos"><tr><th>№</th><th class="l">Найменування</th><th>Розмір</th><th>К-сть</th><th>Товщина, мм</th><th class="l">Примітка</th></tr>${posRows(rows,D,only)}</table></div>`;
 function posHtml(o){ const rows=rowsOf(o), D=chgFor(o);
   return `${D.length?chgNote(o,D):''}
@@ -1177,7 +1203,7 @@ function renderKp(){ const hd=(k,n,c)=>th(k,n,c,KSORT), L=KSORT.k?sortList(filt(
     ${L.map(k=>`<tr><td class="l no" data-kpopen="${k.id}">${esc(k.no)||'б/н'}</td><td>${esc(k.info.date||'')}</td><td class="l">${esc(k.cust)}</td><td class="l">${esc(k.info.obj||'')}</td><td class="l">${esc(kpTypes(k))}</td><td>${k.info.n||0}</td><td>${k.info.sum?k.info.sum.toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+esc(k.info.cur||''):'—'}</td><td>${kpStat(k)}</td>
       <td><button data-kpopen="${k.id}">Відкрити</button> <button data-kpcopy="${k.id}">Копіювати</button> <button class="del" data-kpdel="${k.id}">У кошик</button></td></tr>`).join('')}</tbody></table></div>`); }
 // те, що йде в цех: позиції без цін і шапка; за цим відбитком видно неперенесені зміни
-const kpMeta=o=>({no:o.no||'',cust:o.customer||'',start:normDate(o.start)||null,ship:normDate(o.ship)||null});
+const kpMeta=o=>({no:o.no||'',cust:o.customer||'',start:normDate(o.start)||null,ship:normDate(o.ship)||null,...(o.obj?{obj:o.obj}:{})});
 const kpRowsOf=(w,o)=>w.kpRows(o).map(r=>({id:r.id,n:r.n,s:r.s,u:r.u,q:r.q,b:r.b,S:r.S,note:r.note,x:r.x,it:r.it,il:r.il,L:/^duct[RP]$/.test(r.kind)?r.L:0,cut:/^duct[RP]$/.test(r.kind)&&isM(r.u)?cutParts(r.q,r.L):null}));
 const kpHash=(w,o)=>hash(canonS([kpMeta(o),kpRowsOf(w,o).map(r=>[r.id,...RK.map(k=>r[k]),...(r.L?[r.L]:[]),...(r.x?[r.x]:[])])]));
 async function kpNos(){ const pre=today().slice(2).replace(/-/g,''); NOS=await DB.nos(pre); }
@@ -1263,7 +1289,7 @@ async function kpToOrder(){
       const h=kpHash(x.w,x.o);
       const born=[], chg=[];
       for(const g of G){ const fresh=g.old&&await DB.order(g.old.id), d=fresh?structuredClone(fresh.d):fromType(g.kind), before=fresh?.d.rows;
-        putGroup(d,g); d.rows=g.rows; d.qid=x.o.qid; d.qh=h; if(before) markChg(fresh,d,before,g.rows);
+        putGroup(d,g); d.rows=g.rows; d.qid=x.o.qid; d.qh=h; d.obj=x.o.obj||''; if(before) markChg(fresh,d,before,g.rows);
         if(fresh){ await DB.save(fresh.id,{...top,d}); if(before) chg.push([fresh,{...fresh,...top,d}]); await DB.addLog(fresh.id,before?`зміни з КП: ${rowDiff(before,g.rows).length}`:'прив’язано до КП'); }
         else{ const n=await DB.add({kind:g.kind,title:'',...top,d}); await DB.addLog(n.id,'створено з КП'); born.push(n); } }
       KL=await DB.byQuote(x.o.qid); await mailNew(born); await mailChg(chg); }, `<button value="x" formnovalidate>Скасувати</button><button value="ok" class="pri">${live.length?'Перенести':'Створити'}</button>`);
